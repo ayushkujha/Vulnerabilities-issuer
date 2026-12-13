@@ -16,6 +16,7 @@ mod http;
 mod intel;
 mod redact;
 mod report;
+mod review;
 mod scan;
 mod store;
 

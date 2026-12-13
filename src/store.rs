@@ -622,6 +622,21 @@ impl AppState {
             .map_err(storage_error)
     }
 
+    /// The newest findings that still need a review decision.
+    pub(crate) fn findings_to_review(&self, limit: u32) -> Result<Vec<Finding>, ApiError> {
+        let connection = self.connection()?;
+        let mut statement = connection
+            .prepare(&format!(
+                "SELECT {FINDING_COLUMNS} FROM findings WHERE status = 'needs-review' ORDER BY created_at DESC, id LIMIT ?1"
+            ))
+            .map_err(storage_error)?;
+        statement
+            .query_map([limit], read_finding)
+            .map_err(storage_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage_error)
+    }
+
     pub(crate) fn all_findings(&self) -> Result<Vec<Finding>, ApiError> {
         let connection = self.connection()?;
         let mut statement = connection

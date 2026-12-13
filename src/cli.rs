@@ -73,6 +73,8 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: FindingCommand,
     },
+    /// Step through the findings that need review and record a decision for each.
+    Review,
     /// Discover vulnerabilities; results enter the review queue as needs-review.
     Scan {
         #[command(subcommand)]
@@ -472,6 +474,9 @@ pub(crate) async fn run() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Command::Serve => serve(state, config.api.port).await?,
+        Command::Review => {
+            crate::review::run(&state, std::io::stdin().lock(), std::io::stdout().lock())?
+        }
         Command::Authorization { command } => match command {
             AuthorizationCommand::Check { path, target } => {
                 let authorization = load_authorization(&path)?;
@@ -773,29 +778,42 @@ pub(crate) async fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub(crate) fn print_finding(finding: &Finding) {
-    let optional = |value: Option<&str>| terminal_text(value.unwrap_or("-"));
-    println!("ID: {}", terminal_text(&finding.id));
-    println!("Title: {}", terminal_text(&finding.title));
-    println!("Status: {}", terminal_text(&finding.status));
-    println!("Kind: {}", terminal_text(&finding.kind));
-    println!("Target: {}", terminal_text(&finding.target));
-    println!("Scanner: {}", terminal_text(&finding.scanner));
-    println!("Component: {}", optional(finding.component.as_deref()));
-    println!("Severity: {}", optional(finding.severity.as_deref()));
-    if let (Some(vector), Some(score)) = (&finding.cvss_vector, finding.cvss_score) {
-        println!("CVSS: {score:.1} {}", terminal_text(vector));
+    for line in finding_lines(finding) {
+        println!("{line}");
     }
     println!(
+        "Details: {}",
+        terminal_text(finding.details.as_deref().unwrap_or("-"))
+    );
+}
+
+/// A finding's fields except details, one escaped line each.
+pub(crate) fn finding_lines(finding: &Finding) -> Vec<String> {
+    let optional = |value: Option<&str>| terminal_text(value.unwrap_or("-"));
+    let mut lines = vec![
+        format!("ID: {}", terminal_text(&finding.id)),
+        format!("Title: {}", terminal_text(&finding.title)),
+        format!("Status: {}", terminal_text(&finding.status)),
+        format!("Kind: {}", terminal_text(&finding.kind)),
+        format!("Target: {}", terminal_text(&finding.target)),
+        format!("Scanner: {}", terminal_text(&finding.scanner)),
+        format!("Component: {}", optional(finding.component.as_deref())),
+        format!("Severity: {}", optional(finding.severity.as_deref())),
+    ];
+    if let (Some(vector), Some(score)) = (&finding.cvss_vector, finding.cvss_score) {
+        lines.push(format!("CVSS: {score:.1} {}", terminal_text(vector)));
+    }
+    lines.push(format!(
         "Confidence: {}",
         finding
             .confidence
             .map_or_else(|| "-".to_owned(), |value| format!("{value:.2}"))
-    );
-    println!(
+    ));
+    lines.push(format!(
         "References: {}",
         terminal_text(&finding.references.join(", "))
-    );
-    println!("Details: {}", optional(finding.details.as_deref()));
+    ));
+    lines
 }
 
 /// Stores scan results in batches, dropping findings below `min_confidence`.
