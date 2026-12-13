@@ -20,6 +20,8 @@ use crate::{
 
 const GITHUB_API: &str = "https://api.github.com";
 const GITHUB_RAW: &str = "https://raw.githubusercontent.com";
+/// The default for BUGRAISER_GITLAB_URL.
+pub(crate) const GITLAB_URL: &str = "https://gitlab.com";
 /// Supported until 2028-03-10 and the default when no version header is sent.
 const GITHUB_API_VERSION: &str = "2022-11-28";
 const MAX_GITHUB_BYTES: u64 = 4 * 1024 * 1024;
@@ -327,7 +329,7 @@ pub(crate) fn discover(
         }
     }
     if let Some(project) = gitlab_project {
-        let base = forge_url("BUGRAISER_GITLAB_URL", "https://gitlab.com")?;
+        let base = forge_url("BUGRAISER_GITLAB_URL", GITLAB_URL)?;
         if finding.kind == "bug" {
             routes.push(Route {
                 channel: "gitlab-issue",
@@ -536,7 +538,7 @@ pub(crate) fn submit_github_issue(
     }
 }
 
-fn forge_url(variable: &str, default: &str) -> Result<String, Error> {
+pub(crate) fn forge_url(variable: &str, default: &str) -> Result<String, Error> {
     let url = std::env::var(variable).unwrap_or_else(|_| default.to_owned());
     let url = url.trim_end_matches('/');
     if !url.starts_with("https://") || url.contains(['?', '#', ' ']) {
@@ -598,7 +600,7 @@ pub(crate) fn submit_gitlab(
     report: &str,
     confidential: bool,
 ) -> Result<String, Error> {
-    let base = forge_url("BUGRAISER_GITLAB_URL", "https://gitlab.com")?;
+    let base = forge_url("BUGRAISER_GITLAB_URL", GITLAB_URL)?;
     let token = forge_token("BUGRAISER_GITLAB_TOKEN")?;
     let mut response = http::agent()
         .post(format!(

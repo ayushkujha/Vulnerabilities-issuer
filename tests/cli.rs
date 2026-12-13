@@ -138,6 +138,27 @@ fn route_by_package_rejects_bad_input_before_any_request() {
 }
 
 #[test]
+fn route_by_package_refuses_gitlab_com_projects_when_another_gitlab_is_configured() {
+    let sandbox = Sandbox::new();
+    let id = sandbox.add("Package issue", "vulnerability");
+    let output = sandbox.run_with(
+        &[
+            "disclosure",
+            "route",
+            &id,
+            "--package",
+            "Go:gitlab.com/group/project/v2",
+        ],
+        &[("BUGRAISER_GITLAB_URL", "https://gitlab.example.test")],
+    );
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("BUGRAISER_GITLAB_URL points to https://gitlab.example.test")
+    );
+}
+
+#[test]
 fn review_records_confirmed_decisions_with_the_cli_actor() {
     let sandbox = Sandbox::new();
     let id = sandbox.add("Interactive issue", "vulnerability");

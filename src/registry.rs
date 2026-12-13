@@ -65,8 +65,22 @@ const ECOSYSTEMS: [(&str, Ecosystem); 6] = [
 pub(crate) fn package_forge(package: &str) -> Result<(Forge, String), Error> {
     let (ecosystem, name) = parse_package(package)?;
     let (source, candidates) = match ecosystem {
-        // A Go module path is where the code lives.
-        Ecosystem::Go => ("the module path", vec![format!("https://{name}")]),
+        // A Go module path is where the code lives, except for a /vN major-version
+        // suffix (N >= 2), which is not part of the repository.
+        Ecosystem::Go => {
+            let path = match name.rsplit_once('/') {
+                Some((base, last))
+                    if last
+                        .strip_prefix('v')
+                        .and_then(|number| number.parse::<u32>().ok())
+                        .is_some_and(|number| number >= 2) =>
+                {
+                    base
+                }
+                _ => &name,
+            };
+            ("the module path", vec![format!("https://{path}")])
+        }
         _ => {
             let (registry, url) = registry_url(ecosystem, &name);
             let mut response = http::agent().get(&url).call()?;
@@ -393,6 +407,27 @@ mod tests {
         }
         let too_long = format!("npm:{}", "a".repeat(MAX_NAME_CHARS + 1));
         assert!(parse_package(&too_long).is_err());
+    }
+
+    #[test]
+    fn go_major_version_suffixes_are_not_part_of_the_repository() {
+        let forge = |module: &str| package_forge(&format!("Go:{module}")).unwrap().0;
+        assert_eq!(
+            forge("gitlab.com/group/project/v2"),
+            Forge::GitLab("group/project".to_owned())
+        );
+        assert_eq!(
+            forge("github.com/owner/repo/v3"),
+            Forge::GitHub("owner/repo".to_owned())
+        );
+        assert_eq!(
+            forge("gitlab.com/group/sub/project"),
+            Forge::GitLab("group/sub/project".to_owned())
+        );
+        assert_eq!(
+            forge("gitlab.com/group/project/v1"),
+            Forge::GitLab("group/project/v1".to_owned())
+        );
     }
 
     #[test]
