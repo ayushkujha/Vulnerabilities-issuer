@@ -76,7 +76,6 @@ cargo run -- --help
 cargo run -- findings add --title "Example issue" --target ./project --scanner manual --severity high
 cargo run -- findings list
 cargo run -- review
-cargo run -- findings review YOUR_FINDING_ID approved
 cargo run -- scan repo ./project --tool semgrep
 cargo run -- intel duplicates
 cargo run -- disclosure route YOUR_FINDING_ID --repository owner/repo
@@ -86,7 +85,7 @@ export BUGRAISER_API_TOKEN="$(openssl rand -hex 32)"
 cargo run -- serve
 ```
 
-`review` shows each finding that needs review and asks for a decision; `findings review` records one directly, for scripts. Replace `YOUR_FINDING_ID` with the ID printed by `findings add`. The CLI and local API share `bugraiser.db` by default. Set `BUGRAISER_DATABASE` or `storage.path` in `bugraiser.toml` to use another SQLite file. Every scan result, import, and manual finding starts as `needs-review`. Website scans refuse to send any request outside a valid authorization file. Reports are sent only for approved findings, only from a completed draft, and only with `--confirm`. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full workflow and [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) for JSON and SARIF interchange.
+`review` shows each finding that needs review and asks for a decision. To record a decision without prompts instead, for example in a script, run `cargo run -- findings review YOUR_FINDING_ID approved`; a finding can be reviewed only once. Replace `YOUR_FINDING_ID` with the ID printed by `findings add`. The CLI and local API share `bugraiser.db` by default. Set `BUGRAISER_DATABASE` or `storage.path` in `bugraiser.toml` to use another SQLite file. Every scan result, import, and manual finding starts as `needs-review`. Website scans refuse to send any request outside a valid authorization file. Reports are sent only for approved findings, only from a completed draft, and only with `--confirm`. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full workflow and [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) for JSON and SARIF interchange.
 
 ## Documentation
 
