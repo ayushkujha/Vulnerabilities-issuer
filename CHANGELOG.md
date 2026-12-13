@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
 ### Added
 - Initial documentation set: README, responsible use, disclosure policy, architecture,
   report templates, configuration, plugin guide, threat model, privacy, FAQ, governance.
@@ -29,12 +31,16 @@ All notable changes are documented here. The format follows
 - `disclosure route`, `disclosure duplicates`, `disclosure raise` (GitHub private reports, public issues for non-security bugs, unsent email drafts; dry run unless `--confirm`), and `disclosure status` deadlines.
 - `findings show`, `findings verify`, and `findings mark` for disclosure progress; `GET /api/v1/findings/{id}`; `--version`.
 - Dependencies: `ureq` with `rustls`/`aws-lc-rs` and the OS trust store (HTTP client), `aws-lc-rs` (SHA-256), `cvss` (CVSS 3.x/4.0 scoring), and `thiserror` (crate error type).
-
 - `scan host` covers Debian, Ubuntu, Alpine, AlmaLinux, and Rocky system packages; `scan sbom` (CycloneDX/SPDX JSON) and `sbom export` (CycloneDX 1.5).
 - `scan site` checks the TLS certificate first and offers an opt-in `--active` reflection probe gated by `allow_active = true`; website scans require `init --accept-responsible-use`.
 - GitLab (confidential and public), Codeberg/Forgejo, Bugzilla, and Jira issue channels (Bugzilla and Jira refuse security findings unless a security group or level is configured), GitLab route discovery, and `disclosure advisory` drafts gated on fix, disclosure, or the 90-day deadline.
 - `init`, `stop` (cross-process kill switch; external tools are killed with their process tree), `RUST_LOG` diagnostics via `tracing`.
 - API users with viewer/reviewer roles, per-user rate limits, and actor attribution in audit entries; evidence encryption (`BUGRAISER_EVIDENCE_KEY`, AES-256-GCM); `audit head` and `audit verify --expected`.
+- Integration tests: the API router is exercised in-process (tokens, roles, 401/403/404/409/413/429, audit attribution) and the CLI binary end to end without network access (review, import/export, offline scans, init and scope gating, the raise gates, stop, SBOM export).
+- Release packaging: a tag-triggered workflow builds Linux (x86-64, ARM64), macOS (Apple silicon, Intel), and Windows archives with SHA-256 checksums and signed build-provenance attestations, and publishes a distroless, non-root container image to GHCR. A `Dockerfile` builds the image locally, and `action.yml` provides a GitHub Action that downloads a checksum-verified release, scans a repository, and writes SARIF.
+- `scan plugin`: runs external plugins over the stdin/stdout JSON protocol in docs/PLUGIN_GUIDE.md with a cleared environment, private working directory, timeout, and output limits; network and authorization-requiring plugins are refused for now.
+- API routes for review workflows: disclosure progress, Markdown report drafts, evidence (reviewers only), disclosure status, duplicate suggestions, audit verification with anchors, and JSON/SARIF import with an 8 MiB limit.
+- Fuzzing: cargo-fuzz targets for lockfiles and package lists, tool reports, SBOMs, website responses, text handling, and imports (`fuzz/`), a stable-Rust smoke test that replays seeds and mutations (`tests/fuzz_smoke.rs`), and a CI fuzz job. The crate is now a library plus a thin `bugraiser` binary, so fuzz targets can call the parsers; entry points exist only with the `fuzzing` feature.
 
 ### Changed
 - Dates use `jiff` instead of `chrono`, which is unmaintained (RUSTSEC-2026-0543); `serde_json` is updated to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and yanked `serde` and `pin-project-lite` versions are replaced. `cargo deny` now checks only the platforms BugRaiser ships for, so wasm32-only dependencies are not evaluated.
@@ -44,11 +50,6 @@ All notable changes are documented here. The format follows
 - SARIF import falls back to rule-level severity, skips suppressed and non-failing results, accepts `null` results, and restores every field from BugRaiser's own export.
 - The evidence quota counts bytes; the database waits for concurrent writers instead of failing; exports and drafts are created with owner-only permissions on Unix.
 - Errors print as plain messages.
-- Integration tests: the API router is exercised in-process (tokens, roles, 401/403/404/409/413/429, audit attribution) and the CLI binary end to end without network access (review, import/export, offline scans, init and scope gating, the raise gates, stop, SBOM export).
-- Release packaging: a tag-triggered workflow builds Linux (x86-64, ARM64), macOS (Apple silicon, Intel), and Windows archives with SHA-256 checksums and signed build-provenance attestations, and publishes a distroless, non-root container image to GHCR. A `Dockerfile` builds the image locally, and `action.yml` provides a GitHub Action that downloads a checksum-verified release, scans a repository, and writes SARIF.
-- `scan plugin`: runs external plugins over the stdin/stdout JSON protocol in docs/PLUGIN_GUIDE.md with a cleared environment, private working directory, timeout, and output limits; network and authorization-requiring plugins are refused for now.
-- API routes for review workflows: disclosure progress, Markdown report drafts, evidence (reviewers only), disclosure status, duplicate suggestions, audit verification with anchors, and JSON/SARIF import with an 8 MiB limit.
-- Fuzzing: cargo-fuzz targets for lockfiles and package lists, tool reports, SBOMs, website responses, text handling, and imports (`fuzz/`), a stable-Rust smoke test that replays seeds and mutations (`tests/fuzz_smoke.rs`), and a CI fuzz job. The crate is now a library plus a thin `bugraiser` binary, so fuzz targets can call the parsers; entry points exist only with the `fuzzing` feature.
 - `src/main.rs` is split into `store`, `api`, `cli`, `config`, `authz`, `report`, and `redact` modules with no behavior change.
 
 ## Release process
@@ -59,3 +60,6 @@ All notable changes are documented here. The format follows
 4. Replace the generated release notes with this file's section for the version.
 5. Publish to crates.io manually with `cargo publish` (not automated yet).
 6. Security fixes: release the fix first, then publish the advisory (see `docs/DISCLOSURE_POLICY.md`).
+
+[Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mohi2006august/Vulnerabilities-issuer/releases/tag/v0.1.0
