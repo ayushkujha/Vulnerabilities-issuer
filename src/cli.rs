@@ -1043,7 +1043,21 @@ pub(crate) fn run_disclosure(
                     let (forge, note) = registry::package_forge(&package)?;
                     match forge {
                         Forge::GitHub(path) => repository = Some(path),
-                        Forge::GitLab(path) => gitlab_project = Some(path),
+                        Forge::GitLab(path) => {
+                            // Discovery reads from the configured GitLab, which would be
+                            // the wrong instance for a gitlab.com project.
+                            let base = disclosure::forge_url(
+                                "BUGRAISER_GITLAB_URL",
+                                disclosure::GITLAB_URL,
+                            )?;
+                            if !base.eq_ignore_ascii_case(disclosure::GITLAB_URL) {
+                                return Err(std::io::Error::other(format!(
+                                    "{package} is hosted on gitlab.com, but BUGRAISER_GITLAB_URL points to {base}; unset it to route this package"
+                                ))
+                                .into());
+                            }
+                            gitlab_project = Some(path)
+                        }
                     }
                     Some(note)
                 }
