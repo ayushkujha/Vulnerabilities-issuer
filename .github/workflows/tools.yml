@@ -69,6 +69,11 @@ jobs:
           # Assembled here so this file never holds a key-shaped string. The
           # suffix fits the BugRaiser, Trivy, and gitleaks AWS key patterns.
           printf "aws_access_key_id = 'AKIA%s'\n" QZ7RT2WXK5MV3JPN > "$target/settings.py"
+          # The same secret at the same place from two scanners with the same rule
+          # ID is stored once, so the AWS key above reaches the store through
+          # BugRaiser's own scanner and gitleaks. Trivy's rule for GitHub tokens has
+          # its own ID, so this one checks that Trivy's secret findings are mapped.
+          printf "github_token = 'ghp_%s'\n" 0o0Brkfc3nHVe8g2UbGG1sgJTrEDG0xlDFYp >> "$target/settings.py"
 
       # A relative rules path checks that the wrapper resolves it before running
       # Semgrep from its temporary directory.
@@ -117,7 +122,7 @@ jobs:
               print("::error::No findings for: " + ", ".join(missing))
               sys.exit(1)
           EOF
-          if grep -rqs QZ7RT2WXK5MV3JPN "$RUNNER_TEMP/findings.json" "$RUNNER_TEMP/scan.log" "$RUNNER_TEMP"/tools.db*; then
-            echo "::error::The planted key was stored or printed"
+          if grep -rqsE 'QZ7RT2WXK5MV3JPN|0o0Brkfc3nHVe8g2UbGG1sgJTrEDG0xlDFYp' "$RUNNER_TEMP/findings.json" "$RUNNER_TEMP/scan.log" "$RUNNER_TEMP"/tools.db*; then
+            echo "::error::A planted secret was stored or printed"
             exit 1
           fi
