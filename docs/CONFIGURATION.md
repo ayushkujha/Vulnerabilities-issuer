@@ -45,7 +45,7 @@ Currently supported keys are `version`, `storage.path`, `api.port`, and `safety.
 | `bugraiser sbom export <path> --output <file>` | CycloneDX 1.5 JSON SBOM of the lockfiles under a path |
 | `bugraiser intel lookup <id>` | Advisory details, CVSS score, EPSS, and CISA KEV status |
 | `bugraiser intel duplicates` | Stored findings that look like the same issue |
-| `bugraiser disclosure route <id> [--repository o/r] [--gitlab-project g/p] [--site url]` | Reporting channels in disclosure-policy order |
+| `bugraiser disclosure route <id> [--repository o/r \| --gitlab-project g/p \| --package ecosystem:name] [--site url]` | Reporting channels in disclosure-policy order; `--package` takes the repository from the package's registry |
 | `bugraiser disclosure duplicates <id> --repository o/r` | Existing advisories and issues that may already cover a finding |
 | `bugraiser disclosure raise <id> --channel <channel> --report <file> [--confirm]` | Send a completed report for an approved finding; a dry run without `--confirm`. Channels: `github-private`, `gitlab-confidential`, `email` (unsent draft), `bugzilla` and `jira` (security findings only with a configured security group or level), and, for non-security bugs only, `github-issue`, `gitlab-issue`, `codeberg-issue`. `--repository` takes OWNER/REPOSITORY, GROUP/PROJECT for GitLab, PRODUCT/COMPONENT for Bugzilla, or a Jira project key |
 | `bugraiser disclosure advisory <id> --output <file>` | Public advisory draft, allowed once a finding is fixed, disclosed, or past its 90-day deadline |

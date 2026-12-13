@@ -17,7 +17,7 @@ Common bearer tokens, selected provider-token formats, and values assigned to fi
 | `scan repo` (without `--offline`), `scan host`, `scan sbom`, `findings verify` on dependency findings | Package names, versions, and ecosystems (for `scan host`, including Linux system packages) | api.osv.dev |
 | `scan site`, `findings verify` on website findings | A TLS handshake and ordinary GET requests (with `--active`, also a harmless marker in query parameters) | The authorized site only |
 | `intel lookup` | The advisory ID and its CVE aliases | api.osv.dev, api.first.org, cisa.gov |
-| `disclosure route` | Repository or project name and site host | GitHub, raw.githubusercontent.com, GitLab, the site's security.txt |
+| `disclosure route` | Repository or project name and site host; with `--package`, the package name | GitHub, raw.githubusercontent.com, GitLab, the site's security.txt; with `--package`, the package's registry (crates.io, registry.npmjs.org, pypi.org, rubygems.org, or repo.packagist.org) |
 | `disclosure duplicates` | Repository name, the finding's advisory IDs, and up to six title words | GitHub search and advisories APIs |
 | `disclosure raise --confirm` (GitHub, GitLab, Codeberg, Bugzilla, Jira channels) | The reviewed report text and the finding title and severity | The chosen tracker |
 

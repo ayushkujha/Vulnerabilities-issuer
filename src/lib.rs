@@ -15,6 +15,7 @@ mod error;
 mod http;
 mod intel;
 mod redact;
+mod registry;
 mod report;
 mod review;
 mod scan;
