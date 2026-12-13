@@ -1,0 +1,88 @@
+name: Action test
+
+# Runs this repository's GitHub Action (action.yml) against the published
+# releases on Linux (x86-64, ARM64), macOS (Apple silicon), and Windows.
+# Intel macOS is not covered: hosted Intel macOS runners are being retired.
+on:
+  pull_request:
+    paths: [action.yml, .github/workflows/action-test.yml]
+  push:
+    branches: [main]
+    paths: [action.yml, .github/workflows/action-test.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    name: Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The defaults: latest release with OSV lookups. The fixture pins a
+      # Jinja2 version with known advisories.
+      - name: Scan the fixture
+        id: fixture
+        uses: ./
+        with:
+          path: tests/fixtures/vuln-app
+          sarif-file: ${{ runner.temp }}/fixture.sarif
+
+      - name: Check the fixture results
+        shell: bash
+        env:
+          SARIF_FILE: ${{ steps.fixture.outputs.sarif-file }}
+          FINDINGS: ${{ steps.fixture.outputs.findings }}
+        run: |
+          set -euo pipefail
+          bugraiser --version
+          grep -q '"version": *"2.1.0"' "$SARIF_FILE"
+          if [ "$FINDINGS" -lt 1 ]; then
+            echo "::error::Expected OSV findings for the fixture, got $FINDINGS"
+            exit 1
+          fi
+
+      - name: Plant a fake AWS key
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/leaky"
+          # Assembled here so this file never holds a key-shaped string.
+          printf "key = 'AKIA%s'\n" 1234567890ABCDEF > "$RUNNER_TEMP/leaky/app.py"
+
+      # A pinned version, offline, with fail-on-findings: this step must fail.
+      - name: Scan the planted key
+        id: leaky
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/leaky
+          version: v0.1.0
+          offline: "true"
+          sarif-file: ${{ runner.temp }}/leaky.sarif
+          fail-on-findings: "true"
+
+      - name: Check that the key was found and redacted
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.leaky.outcome }}
+        run: |
+          set -euo pipefail
+          sarif="$RUNNER_TEMP/leaky.sarif"
+          if [ "$OUTCOME" != failure ]; then
+            echo "::error::fail-on-findings did not fail the step"
+            exit 1
+          fi
+          if ! grep -q '"ruleId"' "$sarif"; then
+            echo "::error::The planted key was not reported"
+            exit 1
+          fi
+          if grep -q 1234567890ABCDEF "$sarif"; then
+            echo "::error::The SARIF report contains the key"
+            exit 1
+          fi
