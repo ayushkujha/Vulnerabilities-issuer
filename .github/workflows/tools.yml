@@ -1,0 +1,128 @@
+name: Scanner tools
+
+# Runs `scan repo` with the Semgrep, Trivy, and gitleaks wrappers against the
+# real tools. Versions are pinned, and the Trivy and gitleaks archives must
+# match the SHA-256 hashes below, so a replaced release asset fails the job
+# instead of running.
+on:
+  pull_request:
+    paths:
+      - src/scan/tools.rs
+      - src/report.rs
+      - tests/fixtures/tools/**
+      - .github/workflows/tools.yml
+  push:
+    branches: [main]
+    paths:
+      - src/scan/tools.rs
+      - src/report.rs
+      - tests/fixtures/tools/**
+      - .github/workflows/tools.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: 0.76.2
+  TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  SEMGREP_VERSION: 1.187.0
+
+jobs:
+  tools:
+    name: Semgrep, Trivy, and gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.89.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --locked
+
+      - name: Install the tools
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/tools"
+          mkdir -p "$bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v$TRIVY_VERSION/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "$TRIVY_SHA256  trivy.tar.gz" | sha256sum -c
+          tar -xzf trivy.tar.gz -C "$bin" trivy
+          curl -fsSL --retry 3 -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum -c
+          tar -xzf gitleaks.tar.gz -C "$bin" gitleaks
+          pipx install "semgrep==$SEMGREP_VERSION"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Prepare the target
+        run: |
+          set -euo pipefail
+          target="$RUNNER_TEMP/target"
+          cp -r tests/fixtures/vuln-app "$target"
+          # No USER instruction, so Trivy's misconfiguration checks flag it.
+          printf 'FROM python:3.12-slim\nCOPY . /app\nCMD ["python", "/app/main.py"]\n' > "$target/Dockerfile"
+          # Assembled here so this file never holds a key-shaped string. The
+          # suffix fits the BugRaiser, Trivy, and gitleaks AWS key patterns.
+          printf "aws_access_key_id = 'AKIA%s'\n" QZ7RT2WXK5MV3JPN > "$target/settings.py"
+          # The same secret at the same place from two scanners with the same rule
+          # ID is stored once, so the AWS key above reaches the store through
+          # BugRaiser's own scanner and gitleaks. Trivy's rule for GitHub tokens has
+          # its own ID, so this one checks that Trivy's secret findings are mapped.
+          printf "github_token = 'ghp_%s'\n" 0o0Brkfc3nHVe8g2UbGG1sgJTrEDG0xlDFYp >> "$target/settings.py"
+
+      # A relative rules path checks that the wrapper resolves it before running
+      # Semgrep from its temporary directory.
+      - name: Scan with every tool
+        env:
+          BUGRAISER_DATABASE: ${{ runner.temp }}/tools.db
+        run: |
+          set -euo pipefail
+          trivy --version
+          gitleaks version
+          semgrep --version
+          ./target/debug/bugraiser scan repo "$RUNNER_TEMP/target" --offline \
+            --tool semgrep --tool trivy --tool gitleaks \
+            --semgrep-config tests/fixtures/tools/semgrep.yml 2>&1 | tee "$RUNNER_TEMP/scan.log"
+          ./target/debug/bugraiser findings export-json "$RUNNER_TEMP/findings.json"
+
+      - name: Check each tool's findings
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/findings.json" <<'EOF'
+          import json, sys
+
+          findings = json.load(open(sys.argv[1], encoding="utf-8"))
+
+          def count(scanner, matches=lambda finding: True):
+              return sum(
+                  1 for f in findings
+                  if f["scanner"].lower().startswith(scanner) and matches(f)
+              )
+
+          expected = {
+              "Semgrep rule match": count("semgrep"),
+              "Trivy vulnerability in Jinja2": count(
+                  "trivy", lambda f: (f["component"] or "").lower().startswith("jinja2@")
+              ),
+              "Trivy secret": count(
+                  "trivy", lambda f: f["title"].startswith("Possible secret committed")
+              ),
+              "Trivy misconfiguration": count("trivy", lambda f: f["kind"] == "hardening"),
+              "gitleaks secret": count("gitleaks"),
+          }
+          for name, number in expected.items():
+              print(f"{name}: {number}")
+          missing = [name for name, number in expected.items() if number == 0]
+          if missing:
+              print("::error::No findings for: " + ", ".join(missing))
+              sys.exit(1)
+          EOF
+          if grep -rqsE 'QZ7RT2WXK5MV3JPN|0o0Brkfc3nHVe8g2UbGG1sgJTrEDG0xlDFYp' "$RUNNER_TEMP/findings.json" "$RUNNER_TEMP/scan.log" "$RUNNER_TEMP"/tools.db*; then
+            echo "::error::A planted secret was stored or printed"
+            exit 1
+          fi

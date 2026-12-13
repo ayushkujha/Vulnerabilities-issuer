@@ -1,0 +1,8 @@
+# Scanner test input only: a local rule that tests/fixtures/vuln-app matches,
+# so CI can check BugRaiser's Semgrep wrapper without the Semgrep registry.
+rules:
+  - id: query-string-in-response
+    languages: [python]
+    severity: WARNING
+    message: A query-string value reaches the response; check that it is escaped.
+    pattern: parse_qs(...)
