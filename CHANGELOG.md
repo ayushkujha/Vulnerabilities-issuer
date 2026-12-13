@@ -9,6 +9,9 @@ All notable changes are documented here. The format follows
 ### Added
 - `disclosure route --package ECOSYSTEM:NAME` finds the reporting channels for a package by taking its GitHub or GitLab repository from its registry (crates.io, npm, PyPI, RubyGems, Packagist) or Go module path. Only a validated github.com or gitlab.com repository path is taken from registry data, no other URL from it is fetched, and the reviewer is reminded to confirm the repository belongs to the package.
 
+### Changed
+- Terminal output escapes only control characters and invisible or direction-changing Unicode formatting (such as U+202E and zero-width spaces), so text cannot drive the terminal or disguise itself. Quotes, backslashes, and non-ASCII letters now print as they are instead of as escapes such as `\'` and `\u{e9}`.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

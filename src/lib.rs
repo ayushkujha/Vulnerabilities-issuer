@@ -37,8 +37,29 @@ fn valid_text(value: &str) -> bool {
     !value.trim().is_empty() && value.chars().count() <= MAX_FIELD_CHARS
 }
 
+/// Makes text from scan targets and remote services safe to print. Control
+/// characters, and invisible or direction-changing Unicode formatting that could
+/// disguise text ("Trojan Source"), are shown as escapes; everything else, such as
+/// quotes, backslashes, and accented letters, prints as it is.
 fn terminal_text(value: &str) -> String {
-    value.chars().flat_map(char::escape_default).collect()
+    let mut text = String::with_capacity(value.len());
+    for character in value.chars() {
+        if character.is_control()
+            || matches!(
+                character,
+                '\u{061c}'
+                    | '\u{200b}'..='\u{200f}'
+                    | '\u{2028}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{feff}'
+            )
+        {
+            text.extend(character.escape_default());
+        } else {
+            text.push(character);
+        }
+    }
+    text
 }
 
 fn read_import(path: &std::path::Path) -> Result<String, std::io::Error> {
@@ -229,5 +250,23 @@ mod tests {
     #[test]
     fn escapes_control_characters_before_terminal_output() {
         assert_eq!(terminal_text("first\n\u{1b}[31m"), "first\\n\\u{1b}[31m");
+        assert_eq!(
+            terminal_text("a\tb\rc\u{7f}\u{9b}"),
+            "a\\tb\\rc\\u{7f}\\u{9b}"
+        );
+    }
+
+    #[test]
+    fn escapes_invisible_and_direction_changing_characters() {
+        assert_eq!(
+            terminal_text("admin\u{202e}txt.exe\u{2066}x\u{200b}y\u{feff}"),
+            "admin\\u{202e}txt.exe\\u{2066}x\\u{200b}y\\u{feff}"
+        );
+    }
+
+    #[test]
+    fn prints_ordinary_text_as_it_is() {
+        let text = "default-src 'self'; \"quoted\" C:\\Users\\café ñ 漢字";
+        assert_eq!(terminal_text(text), text);
     }
 }
