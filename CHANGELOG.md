@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- CI runs `scan repo` with the Semgrep, Trivy, and gitleaks wrappers against pinned, checksum-verified releases of the real tools and checks that each tool's findings are stored and the planted key is not.
+
+### Fixed
+- `scan repo --semgrep-config` with a relative path to local rules failed, because Semgrep runs from a temporary directory; the path is now made absolute first.
+
 ## [0.1.1] - 2026-12-13
 
 ### Added

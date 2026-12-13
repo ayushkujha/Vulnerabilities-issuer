@@ -7,7 +7,7 @@
 
 use std::{
     env,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs::File,
     path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
@@ -193,25 +193,29 @@ pub(crate) fn scan(
     let work = WorkDir::new()?;
     let report = work.0.join("report");
     let gitleaks_config = work.0.join("gitleaks.toml");
+    let semgrep_config = semgrep_config_arg(semgrep_config)?;
     // Each argument list ends with the tool's report-path flag; the report path and
     // the scan root follow.
     let (program, mut args) = match tool {
-        Tool::Semgrep => (
-            "semgrep",
-            [
-                "scan",
-                "--config",
-                semgrep_config,
-                "--sarif",
-                "--metrics",
-                "off",
-                "--disable-version-check",
-                "--quiet",
-                "--output",
-            ]
-            .map(OsStr::new)
-            .to_vec(),
-        ),
+        Tool::Semgrep => {
+            let mut args = vec![
+                OsStr::new("scan"),
+                OsStr::new("--config"),
+                semgrep_config.as_os_str(),
+            ];
+            args.extend(
+                [
+                    "--sarif",
+                    "--metrics",
+                    "off",
+                    "--disable-version-check",
+                    "--quiet",
+                    "--output",
+                ]
+                .map(OsStr::new),
+            );
+            ("semgrep", args)
+        }
         Tool::Trivy => {
             let version = run("trivy", &["--version"], Duration::from_secs(60))?;
             if let Some(bad) = COMPROMISED_TRIVY.iter().find(|bad| {
@@ -281,6 +285,17 @@ pub(crate) fn scan(
         Tool::Trivy => trivy_findings(&output, &root),
         Tool::Gitleaks => gitleaks_findings(&output, &root),
     }
+}
+
+/// Tools run from a temporary directory, so a local rules path must be absolute;
+/// anything else, such as the registry pack `p/default`, is passed through.
+fn semgrep_config_arg(config: &str) -> Result<OsString, Error> {
+    let path = Path::new(config);
+    Ok(if path.exists() {
+        std::path::absolute(path)?.into_os_string()
+    } else {
+        config.into()
+    })
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -493,6 +508,13 @@ mod tests {
             Some("github-pat at src/config.rs:12")
         );
         assert!(gitleaks_findings("{}", Path::new("/repo")).is_err());
+    }
+
+    #[test]
+    fn local_semgrep_rules_are_passed_as_absolute_paths() {
+        assert_eq!(semgrep_config_arg("p/default").unwrap(), "p/default");
+        let local = PathBuf::from(semgrep_config_arg("Cargo.toml").unwrap());
+        assert!(local.is_absolute() && local.ends_with("Cargo.toml"));
     }
 
     #[test]
