@@ -6,6 +6,9 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `disclosure route --package ECOSYSTEM:NAME` finds the reporting channels for a package by taking its GitHub or GitLab repository from its registry (crates.io, npm, PyPI, RubyGems, Packagist) or Go module path. Only a validated github.com or gitlab.com repository path is taken from registry data, no other URL from it is fetched, and the reviewer is reminded to confirm the repository belongs to the package.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

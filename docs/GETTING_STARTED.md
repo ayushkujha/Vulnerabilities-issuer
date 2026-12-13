@@ -92,6 +92,7 @@ cargo run -- findings review FINDING_ID approved
 
 ```powershell
 cargo run -- disclosure route FINDING_ID --repository owner/repo --site example.com
+cargo run -- disclosure route FINDING_ID --package npm:left-pad   # repository from the package registry
 cargo run -- disclosure duplicates FINDING_ID --repository owner/repo
 cargo run -- findings report FINDING_ID security --output .\report.md
 # Complete every bracketed section of report.md, then preview and send:

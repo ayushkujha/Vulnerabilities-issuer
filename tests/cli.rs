@@ -116,6 +116,28 @@ fn path_arg(path: &Path) -> &str {
 }
 
 #[test]
+fn route_by_package_rejects_bad_input_before_any_request() {
+    let sandbox = Sandbox::new();
+    let id = sandbox.add("Package issue", "vulnerability");
+    let route = |package: &str| sandbox.fails(&["disclosure", "route", &id, "--package", package]);
+    assert!(route("NuGet:Newtonsoft.Json").contains("supported ecosystems"));
+    assert!(route("npm:../etc").contains("not a valid package name"));
+    assert!(
+        sandbox
+            .fails(&[
+                "disclosure",
+                "route",
+                &id,
+                "--package",
+                "npm:left-pad",
+                "--repository",
+                "o/r"
+            ])
+            .contains("cannot be used with")
+    );
+}
+
+#[test]
 fn review_records_confirmed_decisions_with_the_cli_actor() {
     let sandbox = Sandbox::new();
     let id = sandbox.add("Interactive issue", "vulnerability");

@@ -35,7 +35,7 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 ## Milestone 3: Installed software (weeks 15–18)
 - [x] `scan host`: pip, global npm, cargo, dpkg, apk, and rpm (Debian, Ubuntu, Alpine, AlmaLinux, Rocky); OSV has no winget or Homebrew data
 - [x] SBOM import (CycloneDX, SPDX JSON) and export (CycloneDX 1.5)
-- [ ] Vendor contact discovery and routing (repository and website routing done; package-registry and CNA contacts pending)
+- [ ] Vendor contact discovery and routing (repository, website, and package-registry routing done; CNA contacts pending)
 
 ## Milestone 4: Ecosystem (weeks 19–26)
 - [ ] Plugin SDK and registry (external plugin protocol and runner done; Rust SDK crate, OS sandboxing, network proxy, and registry pending)

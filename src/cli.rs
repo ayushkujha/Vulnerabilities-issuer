@@ -12,6 +12,7 @@ use crate::{
     disclosure::Channel,
     intel, now_unix, read_import, read_limited_file,
     redact::redact,
+    registry::{self, Forge},
     report::{
         ReportTemplate, github_private_handoff, parse_repository, render_report, sarif_export,
         sarif_inputs,
@@ -195,6 +196,10 @@ pub(crate) enum DisclosureCommand {
         gitlab_project: Option<String>,
         #[arg(long, value_name = "URL")]
         site: Option<String>,
+        /// Take the repository from a package registry: crates.io, npm, PyPI,
+        /// RubyGems, Packagist, or Go, written as ECOSYSTEM:NAME.
+        #[arg(long, value_name = "ECOSYSTEM:NAME", conflicts_with_all = ["repository", "gitlab_project"])]
+        package: Option<String>,
     },
     /// Draft a public advisory once the finding is fixed, disclosed, or past its deadline.
     Advisory {
@@ -1027,11 +1032,23 @@ pub(crate) fn run_disclosure(
     match command {
         DisclosureCommand::Route {
             id,
-            repository,
-            gitlab_project,
+            mut repository,
+            mut gitlab_project,
             site,
+            package,
         } => {
             let finding = state.get_finding(&id)?;
+            let package_note = match package {
+                Some(package) => {
+                    let (forge, note) = registry::package_forge(&package)?;
+                    match forge {
+                        Forge::GitHub(path) => repository = Some(path),
+                        Forge::GitLab(path) => gitlab_project = Some(path),
+                    }
+                    Some(note)
+                }
+                None => None,
+            };
             let repository = repository
                 .as_deref()
                 .map(parse_repository)
@@ -1043,7 +1060,7 @@ pub(crate) fn run_disclosure(
                 .transpose()?;
             if repository.is_none() && gitlab_project.is_none() && site.is_none() {
                 return Err(std::io::Error::other(
-                    "give --repository, --gitlab-project, --site, or a combination",
+                    "give --repository, --gitlab-project, --site, --package, or a combination",
                 )
                 .into());
             }
@@ -1059,7 +1076,7 @@ pub(crate) fn run_disclosure(
                     terminal_text(&route.source)
                 );
             }
-            for note in notes {
+            for note in package_note.into_iter().chain(notes) {
                 println!("Note: {}", terminal_text(&note));
             }
             state.record(
