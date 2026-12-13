@@ -9,6 +9,9 @@ All notable changes are documented here. The format follows
 ### Added
 - CI tests the GitHub Action against the published release on Linux (x86-64, ARM64), macOS (Apple silicon), and Windows: an online scan of the fixture, and an offline scan of a planted key with `fail-on-findings` that checks the key is reported and redacted.
 
+### Fixed
+- The GitHub Action failed on Windows runners, whose Git Bash has no `unzip`; it now unpacks the Windows release with PowerShell.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

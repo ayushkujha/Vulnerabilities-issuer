@@ -74,7 +74,12 @@ runs:
           exit 1
         fi
         if command -v sha256sum > /dev/null; then sha256sum -c expected; else shasum -a 256 -c expected; fi
-        if [ "$archive" = zip ]; then unzip -q -o "$asset"; else tar -xzf "$asset"; fi
+        # Git Bash on Windows runners has no unzip, but PowerShell is always there.
+        if [ "$archive" = zip ]; then
+          ASSET="$asset" powershell -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath $env:ASSET -DestinationPath . -Force'
+        else
+          tar -xzf "$asset"
+        fi
         echo "$directory/bugraiser-$target" >> "$GITHUB_PATH"
 
     - name: Scan
