@@ -5,6 +5,8 @@
 
 use std::io::{BufRead, Write};
 
+use axum::http::StatusCode;
+
 use crate::{
     cli::{Decision, finding_lines},
     store::{AppState, Finding},
@@ -76,21 +78,26 @@ pub(crate) fn run(
             writeln!(output, "Not changed.")?;
             continue;
         }
-        match state.decide_finding(&finding.id, decision.as_str()) {
+        let outcome = match state.decide_finding(&finding.id, decision.as_str()) {
             Ok(updated) => {
-                writeln!(
-                    output,
+                reviewed += 1;
+                format!(
                     "{} marked {}.",
                     terminal_text(&updated.id),
                     terminal_text(&updated.status)
-                )?;
-                queue.remove(index);
-                index = index.min(queue.len().saturating_sub(1));
-                reviewed += 1;
-                show = true;
+                )
             }
-            Err(error) => writeln!(output, "Not changed: {error}.")?,
-        }
+            // Reviewed or removed elsewhere since this session started.
+            Err(error) if matches!(error.0, StatusCode::CONFLICT | StatusCode::NOT_FOUND) => {
+                format!("Not changed: {error}.")
+            }
+            // Anything else means the confirmed decision was not saved.
+            Err(error) => return Err(error.into()),
+        };
+        writeln!(output, "{outcome}")?;
+        queue.remove(index);
+        index = index.min(queue.len().saturating_sub(1));
+        show = true;
     }
     writeln!(
         output,
@@ -220,6 +227,67 @@ mod tests {
         assert!(!output.contains('\u{1b}') && !output.contains('\u{7}'));
         assert!(output.contains("Title: Bad\\u{1b}[2J title"));
         assert!(output.contains("\n  line one\n  line\\u{7} two\n"));
+    }
+
+    /// Input that runs `change` before the first answer is read, as another
+    /// writer could while a review session is open.
+    struct ChangedMeanwhile<'a, F: FnMut()> {
+        keys: &'a [u8],
+        change: Option<F>,
+    }
+
+    impl<F: FnMut()> std::io::Read for ChangedMeanwhile<'_, F> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if let Some(mut change) = self.change.take() {
+                change();
+            }
+            self.keys.read(buffer)
+        }
+    }
+
+    fn review_after(
+        state: &AppState,
+        keys: &str,
+        change: impl FnMut(),
+    ) -> (Result<(), String>, String) {
+        let input = std::io::BufReader::new(ChangedMeanwhile {
+            keys: keys.as_bytes(),
+            change: Some(change),
+        });
+        let mut output = Vec::new();
+        let result = run(state, input, &mut output).map_err(|error| error.to_string());
+        (result, String::from_utf8(output).unwrap())
+    }
+
+    #[test]
+    fn findings_reviewed_elsewhere_are_reported_and_skipped() {
+        let state = state_with(&[("Finding", None)]);
+        let finding = state.findings_to_review(10).unwrap().remove(0);
+        let (result, output) = review_after(&state, "a\ny\n", || {
+            state.decide_finding(&finding.id, "rejected").unwrap();
+        });
+        assert!(result.is_ok());
+        assert!(output.contains("Not changed: finding already reviewed."));
+        assert!(output.contains("Reviewed 0; 0 left in this session."));
+        assert_eq!(status(&state, &finding), "rejected");
+    }
+
+    #[test]
+    fn storage_failures_stop_the_review_with_an_error() {
+        let state = state_with(&[("Finding", None)]);
+        let finding = state.findings_to_review(10).unwrap().remove(0);
+        let read_only = |on: bool| {
+            state
+                .connection()
+                .unwrap()
+                .execute_batch(&format!("PRAGMA query_only = {on}"))
+                .unwrap();
+        };
+        let (result, output) = review_after(&state, "a\ny\nq\n", || read_only(true));
+        assert_eq!(result.unwrap_err(), "storage unavailable");
+        assert!(!output.contains("Reviewed"));
+        read_only(false);
+        assert_eq!(status(&state, &finding), "needs-review");
     }
 
     #[test]
