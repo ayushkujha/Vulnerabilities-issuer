@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 - `bugraiser review`: steps through the findings that need review one at a time, showing every field with target-supplied text escaped, and records approve, reject, duplicate, or false-positive only after a `y` confirmation. Decisions are audited like `findings review`. No new dependencies.
 - CI runs `scan repo` with the Semgrep, Trivy, and gitleaks wrappers against pinned, checksum-verified releases of the real tools and checks that each tool's findings are stored and the planted secrets are not.
@@ -76,6 +78,7 @@ All notable changes are documented here. The format follows
 5. Publish to crates.io manually with `cargo publish` (not automated yet).
 6. Security fixes: release the fix first, then publish the advisory (see `docs/DISCLOSURE_POLICY.md`).
 
-[Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mohi2006august/Vulnerabilities-issuer/releases/tag/v0.1.0
