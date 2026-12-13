@@ -66,14 +66,17 @@ pub(crate) fn package_forge(package: &str) -> Result<(Forge, String), Error> {
     let (ecosystem, name) = parse_package(package)?;
     let (source, candidates) = match ecosystem {
         // A Go module path is where the code lives, except for a /vN major-version
-        // suffix (N >= 2), which is not part of the repository.
+        // suffix (N >= 2), which is not part of the repository. A repository can
+        // itself be named vN, so the suffix is removed only when a host, owner, and
+        // repository remain.
         Ecosystem::Go => {
             let path = match name.rsplit_once('/') {
                 Some((base, last))
-                    if last
-                        .strip_prefix('v')
-                        .and_then(|number| number.parse::<u32>().ok())
-                        .is_some_and(|number| number >= 2) =>
+                    if base.split('/').count() >= 3
+                        && last
+                            .strip_prefix('v')
+                            .and_then(|number| number.parse::<u32>().ok())
+                            .is_some_and(|number| number >= 2) =>
                 {
                     base
                 }
@@ -427,6 +430,15 @@ mod tests {
         assert_eq!(
             forge("gitlab.com/group/project/v1"),
             Forge::GitLab("group/project/v1".to_owned())
+        );
+        // Repositories that are themselves named like a version suffix.
+        assert_eq!(
+            forge("github.com/owner/v2"),
+            Forge::GitHub("owner/v2".to_owned())
+        );
+        assert_eq!(
+            forge("gitlab.com/group/v2"),
+            Forge::GitLab("group/v2".to_owned())
         );
     }
 
