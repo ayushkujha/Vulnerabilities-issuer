@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
 ### Added
 - CI tests the GitHub Action against the published release on Linux (x86-64, ARM64), macOS (Apple silicon), and Windows: an online scan of the fixture, and an offline scan of a planted key with `fail-on-findings` that checks the key is reported and redacted.
 
@@ -67,5 +69,6 @@ All notable changes are documented here. The format follows
 5. Publish to crates.io manually with `cargo publish` (not automated yet).
 6. Security fixes: release the fix first, then publish the advisory (see `docs/DISCLOSURE_POLICY.md`).
 
-[Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mohi2006august/Vulnerabilities-issuer/releases/tag/v0.1.0

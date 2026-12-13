@@ -58,7 +58,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: bugraiser
-    uses: mohi2006august/Vulnerabilities-issuer@v0.1.0
+    uses: mohi2006august/Vulnerabilities-issuer@v0.1.1
     with:
       offline: "false"          # "true" keeps package names on the runner
       fail-on-findings: "false"
