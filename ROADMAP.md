@@ -20,7 +20,7 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 - [x] Deduplicator: fingerprints, OSV alias merging, local duplicate suggestions, and repository advisory/issue search
 - [x] Report builder with templates A and B (local drafts only; no sending)
 - [x] One-time finding review decisions through CLI/API
-- [ ] Interactive review TUI
+- [x] Interactive review (`bugraiser review`)
 - [x] GitHub adapter: Private Vulnerability Reporting submission and public issues for non-security bugs, behind approval and `--confirm`
 - [x] SQLite audit records for finding creation and review decisions
 - [x] Test fixtures (one local-only intentionally vulnerable sample app)

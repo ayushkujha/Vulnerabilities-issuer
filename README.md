@@ -24,11 +24,11 @@ Finding a bug is easy. Reporting it well is hard: you need to check for duplicat
 | Severity and intelligence | CVSS 3.x/4.0 scoring, OSV advisory lookup with EPSS and CISA KEV context |
 | Report builder | Markdown drafts from templates; sending requires a completed draft and `--confirm` |
 | Disclosure router | Finds `SECURITY.md`, `security.txt`, GitHub Private Vulnerability Reporting, and GitLab contacts; submits to GitHub, GitLab, Codeberg, Bugzilla, or Jira, writes an unsent email, and drafts public advisories after disclosure |
-| Human review gate | Nothing is submitted without an approved finding and explicit confirmation |
+| Human review gate | `bugraiser review` steps through findings and records each decision only after confirmation; nothing is submitted without an approved finding and explicit confirmation |
 | Audit log | Hash-chained, actor-attributed record of creation, review, scans (with authorization reference), drafts, and submissions; anchor checks detect a rewritten chain |
 | Access and safety | API users with viewer/reviewer roles and rate limits, evidence encryption, `init` responsible-use acceptance, and a `stop` kill switch |
 
-Planned: interactive review TUI, plugin SDK, release binaries, and a Docker image. See [ROADMAP.md](ROADMAP.md).
+Planned: a plugin SDK, HackerOne and Bugcrowd drafts, and a documentation site. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -75,6 +75,7 @@ Inputs: `path`, `version` (a release tag or `latest`), `offline`, `min-confidenc
 cargo run -- --help
 cargo run -- findings add --title "Example issue" --target ./project --scanner manual --severity high
 cargo run -- findings list
+cargo run -- review
 cargo run -- findings review YOUR_FINDING_ID approved
 cargo run -- scan repo ./project --tool semgrep
 cargo run -- intel duplicates
@@ -85,7 +86,7 @@ export BUGRAISER_API_TOKEN="$(openssl rand -hex 32)"
 cargo run -- serve
 ```
 
-Replace `YOUR_FINDING_ID` with the ID printed by `findings add`. The CLI and local API share `bugraiser.db` by default. Set `BUGRAISER_DATABASE` or `storage.path` in `bugraiser.toml` to use another SQLite file. Every scan result, import, and manual finding starts as `needs-review`. Website scans refuse to send any request outside a valid authorization file. Reports are sent only for approved findings, only from a completed draft, and only with `--confirm`. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full workflow and [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) for JSON and SARIF interchange.
+`review` shows each finding that needs review and asks for a decision; `findings review` records one directly, for scripts. Replace `YOUR_FINDING_ID` with the ID printed by `findings add`. The CLI and local API share `bugraiser.db` by default. Set `BUGRAISER_DATABASE` or `storage.path` in `bugraiser.toml` to use another SQLite file. Every scan result, import, and manual finding starts as `needs-review`. Website scans refuse to send any request outside a valid authorization file. Reports are sent only for approved findings, only from a completed draft, and only with `--confirm`. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full workflow and [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) for JSON and SARIF interchange.
 
 ## Documentation
 

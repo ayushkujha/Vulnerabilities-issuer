@@ -102,7 +102,7 @@ Statuses: `new → verified → needs-review → approved → submitted → ackn
 ## 7. Suggested tech stack
 
 - **Language**: Rust (stable, MSRV pinned), `#![forbid(unsafe_code)]` in core crates
-- **CLI and TUI**: `clap`, `ratatui`
+- **CLI and interactive review**: `clap`; `bugraiser review` uses only the standard library
 - **Async and HTTP**: `tokio`, `reqwest` with `rustls` (no OpenSSL dependency)
 - **Rate limiting**: `governor`
 - **Serialization**: `serde`, `serde_json`, `toml`
@@ -124,7 +124,7 @@ bugraiser/
 ├── rust-toolchain.toml
 ├── deny.toml                     # cargo-deny policy
 ├── crates/
-│   ├── bugraiser-cli/            # binary: clap commands, TUI review
+│   ├── bugraiser-cli/            # binary: clap commands, interactive review
 │   ├── bugraiser-core/           # pipeline, store, audit
 │   │   └── src/safety/           # authorization gate, scope, rate limiter (safety-critical)
 │   │   └── src/redact/           # secret redaction (safety-critical)

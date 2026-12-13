@@ -7,6 +7,7 @@ All notable changes are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `bugraiser review`: steps through the findings that need review one at a time, showing every field with target-supplied text escaped, and records approve, reject, duplicate, or false-positive only after a `y` confirmation. Decisions are audited like `findings review`. No new dependencies.
 - CI runs `scan repo` with the Semgrep, Trivy, and gitleaks wrappers against pinned, checksum-verified releases of the real tools and checks that each tool's findings are stored and the planted secrets are not.
 
 ### Fixed

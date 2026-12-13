@@ -2,8 +2,9 @@
 //! directory, database, and home directory, and nothing touches the network.
 
 use std::{
+    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
 };
 
 struct Sandbox {
@@ -25,8 +26,9 @@ impl Sandbox {
         self.run_with(args, &[])
     }
 
-    fn run_with(&self, args: &[&str], envs: &[(&str, &str)]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_bugraiser"))
+    fn command(&self, args: &[&str], envs: &[(&str, &str)]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_bugraiser"));
+        command
             .args(args)
             .envs(envs.iter().copied())
             .current_dir(&self.dir)
@@ -36,9 +38,36 @@ impl Sandbox {
             .env_remove("BUGRAISER_CONFIG")
             .env_remove("BUGRAISER_API_TOKEN")
             .env_remove("BUGRAISER_EVIDENCE_KEY")
-            .env_remove("RUST_LOG")
-            .output()
+            .env_remove("RUST_LOG");
+        command
+    }
+
+    fn run_with(&self, args: &[&str], envs: &[(&str, &str)]) -> Output {
+        self.command(args, envs).output().unwrap()
+    }
+
+    /// Runs a command that must succeed with `input` as its standard input.
+    fn ok_with_input(&self, args: &[&str], input: &str) -> String {
+        let mut child = self
+            .command(args, &[])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
             .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
     }
 
     /// Runs a command that must succeed and returns its standard output.
@@ -84,6 +113,22 @@ impl Drop for Sandbox {
 
 fn path_arg(path: &Path) -> &str {
     path.to_str().unwrap()
+}
+
+#[test]
+fn review_records_confirmed_decisions_with_the_cli_actor() {
+    let sandbox = Sandbox::new();
+    let id = sandbox.add("Interactive issue", "vulnerability");
+    let output = sandbox.ok_with_input(&["review"], "r\ny\n");
+    assert!(output.contains("Finding 1 of 1 that need review"));
+    assert!(output.contains(&format!("{id} marked rejected.")));
+    let shown = sandbox.ok(&["findings", "show", &id]);
+    assert!(shown.contains("Status: rejected") && shown.contains("rejected [cli"));
+    assert!(
+        sandbox
+            .ok_with_input(&["review"], "")
+            .contains("No findings need review.")
+    );
 }
 
 #[test]
