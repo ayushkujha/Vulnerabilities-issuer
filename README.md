@@ -103,6 +103,7 @@ cargo run -- serve
 | [docs/REPORT_TEMPLATE.md](docs/REPORT_TEMPLATE.md) | Vulnerability and bug report templates |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Supported TOML settings and CLI reference |
 | [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) | JSON and SARIF findings interchange |
+| [docs/DATABASE.md](docs/DATABASE.md) | Where the database lives, its tables, the finding lifecycle, and integrity rules |
 | [templates/](templates/) | Built-in private security and public bug report drafts |
 | [docs/FAQ.md](docs/FAQ.md) | Common questions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
