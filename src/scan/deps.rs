@@ -27,7 +27,7 @@ const MAX_ADVISORY_RESPONSE: u64 = 4 * 1024 * 1024;
 const MAX_DETAILS_CHARS: usize = 4_000;
 const MAX_REFERENCES: usize = 20;
 
-pub(crate) const LOCKFILES: [&str; 8] = [
+pub(crate) const LOCKFILES: [&str; 10] = [
     "Cargo.lock",
     "package-lock.json",
     "requirements.txt",
@@ -36,6 +36,8 @@ pub(crate) const LOCKFILES: [&str; 8] = [
     "go.mod",
     "Gemfile.lock",
     "composer.lock",
+    "uv.lock",
+    "pnpm-lock.yaml",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -116,6 +118,17 @@ pub(crate) fn parse_lockfile(file_name: &str, contents: &str) -> Result<Vec<Pack
         version: String,
         source: Option<String>,
     }
+    #[derive(Deserialize)]
+    struct UvLock {
+        #[serde(default)]
+        package: Vec<UvPackage>,
+    }
+    #[derive(Deserialize)]
+    struct UvPackage {
+        name: String,
+        version: Option<String>,
+        source: Option<toml::Table>,
+    }
 
     let packages = match file_name {
         "Cargo.lock" => toml::from_str::<TomlLock>(contents)?
@@ -134,6 +147,19 @@ pub(crate) fn parse_lockfile(file_name: &str, contents: &str) -> Result<Vec<Pack
             .into_iter()
             .filter_map(|package| Package::new("PyPI", &package.name, &package.version))
             .collect(),
+        "uv.lock" => toml::from_str::<UvLock>(contents)?
+            .package
+            .into_iter()
+            // Editable, virtual, path, git, and URL sources are not on a package index.
+            .filter(|package| {
+                package
+                    .source
+                    .as_ref()
+                    .is_some_and(|source| source.contains_key("registry"))
+            })
+            .filter_map(|package| Package::new("PyPI", &package.name, package.version.as_deref()?))
+            .collect(),
+        "pnpm-lock.yaml" => pnpm_lock(contents),
         "package-lock.json" => npm_lock(&serde_json::from_str(contents)?),
         "Pipfile.lock" => {
             let document: Value = serde_json::from_str(contents)?;
@@ -209,6 +235,53 @@ fn npm_lock(document: &Value) -> Vec<Package> {
     let mut packages = Vec::new();
     walk(document.get("dependencies"), &mut packages);
     packages
+}
+
+/// Reads the keys of the `packages:` section of pnpm-lock.yaml, one two-space-
+/// indented key per package, so no YAML parser is needed. Keys are written
+/// `name@version` (lockfile v6 and later; v6 adds a leading slash and peer
+/// suffixes in parentheses) or `/name/version` (v5, with `_peer@version` suffixes).
+fn pnpm_lock(contents: &str) -> Vec<Package> {
+    let version_5 = contents.lines().next().is_some_and(|line| {
+        line.trim_start_matches("lockfileVersion:")
+            .trim()
+            .trim_matches(['\'', '"'])
+            .starts_with('5')
+    });
+    contents
+        .lines()
+        .skip_while(|line| line.trim_end() != "packages:")
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with(' '))
+        .filter_map(|line| {
+            let key = line.strip_prefix("  ")?;
+            let key = key.strip_suffix(':').or_else(|| key.strip_suffix(": {}"))?;
+            if key.starts_with(' ') {
+                return None;
+            }
+            let key = key.trim_matches(['\'', '"']);
+            let key = key.strip_prefix('/').unwrap_or(key);
+            let (name, version) = if version_5 {
+                let (name, version) = key.rsplit_once('/')?;
+                (name, version.split('_').next()?)
+            } else {
+                let key = key.split('(').next()?;
+                // The @ that starts a scope is part of the name.
+                let at = key
+                    .char_indices()
+                    .skip(1)
+                    .filter(|(_, c)| *c == '@')
+                    .last()?
+                    .0;
+                (&key[..at], &key[at + 1..])
+            };
+            // Local, linked, git, and tarball sources are not on the npm registry.
+            if version.contains([':', '/']) {
+                return None;
+            }
+            Package::new("npm", name, version)
+        })
+        .collect()
 }
 
 fn requirements(contents: &str) -> Vec<Package> {
@@ -777,6 +850,102 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         );
 
         assert!(parse_lockfile("Cargo.lock", "not = [valid").is_err());
+    }
+
+    #[test]
+    fn parses_uv_lock_registry_packages_only() {
+        let uv = r#"
+version = 1
+requires-python = ">=3.11"
+
+[[package]]
+name = "app"
+version = "0.1.0"
+source = { editable = "." }
+
+[[package]]
+name = "jinja2"
+version = "2.10"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "markupsafe" }]
+
+[[package]]
+name = "torch"
+version = "2.5.1+cpu"
+source = { registry = "https://download.pytorch.org/whl/cpu" }
+
+[[package]]
+name = "from-git"
+version = "1.0.0"
+source = { git = "https://github.com/owner/repo?rev=abc#abc" }
+
+[[package]]
+name = "dynamic"
+source = { virtual = "." }
+"#;
+        assert_eq!(
+            names(&parse_lockfile("uv.lock", uv).unwrap()),
+            ["PyPI:jinja2@2.10", "PyPI:torch@2.5.1+cpu"]
+        );
+        assert!(parse_lockfile("uv.lock", "[[package]]\nname = 1").is_err());
+    }
+
+    #[test]
+    fn parses_pnpm_lock_packages_in_each_lockfile_version() {
+        let v9 = "lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      next:
+        specifier: ^15.0.0
+        version: 15.0.3(react@19.0.0)
+
+packages:
+
+  '@babel/code-frame@7.26.2':
+    resolution: {integrity: sha512-x}
+
+  lodash@4.17.15:
+    resolution: {integrity: sha512-y}
+
+  local-lib@file:packages/local-lib:
+    resolution: {directory: packages/local-lib, type: directory}
+
+  from-git@https://codeload.github.com/owner/repo/tar.gz/abc:
+    resolution: {tarball: https://codeload.github.com/owner/repo/tar.gz/abc}
+
+snapshots:
+
+  next@15.0.3(react@19.0.0):
+    dependencies:
+      react: 19.0.0
+
+  lodash@4.17.15: {}
+";
+        assert_eq!(
+            names(&parse_lockfile("pnpm-lock.yaml", v9).unwrap()),
+            ["npm:@babel/code-frame@7.26.2", "npm:lodash@4.17.15"]
+        );
+
+        let v6 = "lockfileVersion: '6.0'\n\npackages:\n\n  /next@13.5.6(react-dom@18.2.0)(react@18.2.0):\n    resolution: {integrity: sha512-x}\n  /@types/node@20.8.0:\n    resolution: {integrity: sha512-y}\n";
+        assert_eq!(
+            names(&parse_lockfile("pnpm-lock.yaml", v6).unwrap()),
+            ["npm:next@13.5.6", "npm:@types/node@20.8.0"]
+        );
+
+        let v5 = "lockfileVersion: 5.4\n\npackages:\n\n  /react-dom/18.2.0_react@18.2.0:\n    resolution: {integrity: sha512-x}\n  /@babel/core/7.22.0:\n    resolution: {integrity: sha512-y}\n";
+        assert_eq!(
+            names(&parse_lockfile("pnpm-lock.yaml", v5).unwrap()),
+            ["npm:react-dom@18.2.0", "npm:@babel/core@7.22.0"]
+        );
+
+        assert!(
+            parse_lockfile("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
