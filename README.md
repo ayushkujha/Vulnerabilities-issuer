@@ -18,12 +18,13 @@ Finding a bug is easy. Reporting it well is hard: you need to check for duplicat
 
 | Area | What it does |
 |---|---|
-| Scanners | Lockfile and SBOM dependency audit against OSV, committed-secret patterns, Semgrep/Trivy/gitleaks wrappers, TLS and passive website checks (plus an opt-in active probe), installed pip/npm/cargo and Linux system packages |
+| Scanners | Lockfile and SBOM dependency audit against OSV (Cargo, npm, pnpm, pip, Poetry, Pipenv, uv, Go, Bundler, Composer), committed-secret patterns, Semgrep/Trivy/gitleaks wrappers, TLS and passive website checks (plus an opt-in active probe), installed pip/npm/cargo and Linux system packages |
 | Verification | Confidence scores, re-running the original check (`findings verify`), filtering with `--min-confidence` |
 | Deduplication | Fingerprints skip repeated findings; alias grouping (CVE/GHSA); searches the target repository's advisories and issues |
 | Severity and intelligence | CVSS 3.x/4.0 scoring, OSV advisory lookup with EPSS and CISA KEV context |
 | Report builder | Markdown drafts from templates; sending requires a completed draft and `--confirm` |
 | Disclosure router | Finds `SECURITY.md`, `security.txt`, GitHub Private Vulnerability Reporting, and GitLab contacts, also starting from a package name (crates.io, npm, PyPI, RubyGems, Packagist, Go); submits to GitHub, GitLab, Codeberg, Bugzilla, or Jira, writes an unsent email, and drafts public advisories after disclosure |
+| Terminal home screen | `bugraiser` with no command opens an interactive screen: your database and what needs review, and a prompt where any command can be typed |
 | Human review gate | `bugraiser review` steps through findings and records each decision only after confirmation; nothing is submitted without an approved finding and explicit confirmation |
 | Audit log | Hash-chained, actor-attributed record of creation, review, scans (with authorization reference), drafts, and submissions; anchor checks detect a rewritten chain |
 | Access and safety | API users with viewer/reviewer roles and rate limits, evidence encryption, `init` responsible-use acceptance, and a `stop` kill switch |
@@ -32,7 +33,15 @@ Planned: a plugin SDK, HackerOne and Bugcrowd drafts, and a documentation site. 
 
 ## Install
 
-Download an archive for your platform from [GitHub Releases](https://github.com/mohi2006august/Vulnerabilities-issuer/releases): Linux (x86-64, ARM64), macOS (Apple silicon, Intel), and Windows (x86-64). Each release lists SHA-256 checksums in `SHA256SUMS`, and every archive carries a signed build-provenance attestation:
+**From source**, for the newest features (needs Rust 1.89 or later):
+
+```sh
+cargo install --git https://github.com/mohi2006august/Vulnerabilities-issuer --locked
+```
+
+From a clone, `cargo install --path . --locked` does the same. Either way, `bugraiser` lands in `~/.cargo/bin`, which rustup puts on your `PATH`.
+
+**Release archives:** download an archive for your platform from [GitHub Releases](https://github.com/mohi2006august/Vulnerabilities-issuer/releases): Linux (x86-64, ARM64), macOS (Apple silicon, Intel), and Windows (x86-64). Each release lists SHA-256 checksums in `SHA256SUMS`, and every archive carries a signed build-provenance attestation:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
@@ -45,7 +54,25 @@ Or run the container image (Linux x86-64), which stores findings in a `/data` vo
 docker run --rm -v "$PWD:/work:ro" -v bugraiser-data:/data ghcr.io/mohi2006august/bugraiser scan repo /work --offline
 ```
 
-To build from source, see [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) walks through a first scan.
+
+## Set up your database
+
+BugRaiser keeps findings, their review history, and evidence in one SQLite file. Point every terminal at the same file with `~/.config/bugraiser/config.toml` (on Windows, `C:\Users\<you>\.config\bugraiser\config.toml`):
+
+```toml
+version = 1
+
+[storage]
+path = "~/bugraiser.db"
+```
+
+- **Keep it private.** The file holds unreported vulnerabilities, so keep it out of synced folders (OneDrive, Dropbox, iCloud Drive) and out of repositories.
+- **Without this file**, BugRaiser uses `bugraiser.db` in the current folder. `BUGRAISER_DATABASE` overrides the path for one terminal.
+- **Encrypt evidence** by setting `BUGRAISER_EVIDENCE_KEY` (64 hex characters) before storing evidence from real targets.
+- **Website scans** also need the responsible-use rules accepted: run `bugraiser init --accept-responsible-use` before creating the file above, or add `responsible_use_accepted = YYYY-MM-DD` under `[safety]` in it.
+
+[docs/DATABASE.md](docs/DATABASE.md) describes the tables, the finding lifecycle, and the integrity rules.
 
 ## GitHub Action
 
@@ -69,25 +96,29 @@ steps:
 
 Inputs: `path`, `version` (a release tag or `latest`), `offline`, `min-confidence`, `sarif-file`, `fail-on-findings`. Outputs: `sarif-file` and `findings` (the count). The action downloads the release for the runner's platform and checks its SHA-256 checksum before running it.
 
-## Terminal quick start
+## Quick start
 
-Run `bugraiser` (or `cargo run`) with no command in a terminal to open the interactive home screen: it shows your database and what needs review, and every command below can be typed at its prompt, with or without a leading `/`.
+Run `bugraiser` with no command to open the home screen. It shows your database and how many findings need review, and gives you a prompt where any command can be typed, with or without a leading `/`: `/scan repo .`, `/review`, `/findings list`, `/help`, `/quit`.
 
-```bash
-cargo run -- --help
-cargo run -- findings add --title "Example issue" --target ./project --scanner manual --severity high
-cargo run -- findings list
-cargo run -- review
-cargo run -- scan repo ./project --tool semgrep
-cargo run -- intel duplicates
-cargo run -- disclosure route YOUR_FINDING_ID --repository owner/repo
-cargo run -- authorization check authorization.toml https://example.com
-cargo run -- scan site https://example.com --authorization authorization.toml
-export BUGRAISER_API_TOKEN="$(openssl rand -hex 32)"
-cargo run -- serve
+Or run the commands directly:
+
+```sh
+bugraiser scan repo .                         # dependencies (OSV) and committed secrets
+bugraiser review                              # decide each finding, one at a time
+bugraiser findings list                       # IDs, status, and severity
+bugraiser disclosure route FINDING_ID --package npm:left-pad      # where to report
+bugraiser findings report FINDING_ID security --output report.md  # draft, then fill it in
+bugraiser disclosure raise FINDING_ID --channel email --report report.md   # dry run
+bugraiser scan site https://example.com --authorization authorization.toml # only with written permission
 ```
 
-`review` shows each finding that needs review and asks for a decision. To record a decision without prompts instead, for example in a script, run `cargo run -- findings review YOUR_FINDING_ID approved`; a finding can be reviewed only once. Replace `YOUR_FINDING_ID` with the ID printed by `findings add`. The CLI and local API share `bugraiser.db` by default. Set `BUGRAISER_DATABASE` or `storage.path` in `bugraiser.toml` to use another SQLite file. Every scan result, import, and manual finding starts as `needs-review`. Website scans refuse to send any request outside a valid authorization file. Reports are sent only for approved findings, only from a completed draft, and only with `--confirm`. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full workflow and [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) for JSON and SARIF interchange.
+- **Lockfiles read:** `Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `uv.lock`, `go.mod`, `Gemfile.lock`, and `composer.lock`.
+- **Privacy:** `--offline` keeps package names on your machine. External scanners run with `--tool semgrep`, `--tool trivy`, or `--tool gitleaks` when they are installed.
+- **Review:** every scan result, import, and manual finding starts as `needs-review`, and a finding is reviewed once. `findings review FINDING_ID approved` records a decision without prompts, for scripts.
+- **Sending:** reports go out only for approved findings, only from a completed draft, and only with `--confirm`. Website scans send nothing outside a valid authorization file.
+- **Published advisories:** for dependency findings that are published advisories, upgrade the package; `disclosure route` reminds you not to report them again.
+
+From a source checkout, use `cargo run --` in place of `bugraiser`. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full workflow and [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) for JSON and SARIF interchange.
 
 ## Documentation
 
@@ -114,9 +145,9 @@ cargo run -- serve
 | [ROADMAP.md](ROADMAP.md) | Milestones |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards |
 
-## Backend API (early development)
+## Local API
 
-The initial Rust backend provides a loopback-only API and SQLite store for findings. Start it with `cargo run -- serve`; see [docs/API.md](docs/API.md) for routes and configuration. Findings require an explicit review decision. Scans and submissions are CLI-only; the API does not submit reports.
+`bugraiser serve` starts a loopback-only API on the same database, for tools and dashboards. Set `BUGRAISER_API_TOKEN` (for example, `openssl rand -hex 32`) first, and add per-person tokens with viewer or reviewer roles using `bugraiser users add`. The API can read and review findings, but scans and submissions stay in the CLI. See [docs/API.md](docs/API.md) for routes.
 
 ## Ground rules (summary)
 
@@ -136,4 +167,4 @@ at your option. Unless you state otherwise, contributions you submit are dual-li
 
 ## Status
 
-Pre-alpha, written in Rust. The terminal findings commands and authenticated loopback API are early backend slices. Evidence can be stored as bounded, redacted text attachments and manually purged. Target scanning, multi-user authorization, automated retention, and report submission are not implemented. See [ROADMAP.md](ROADMAP.md).
+Pre-1.0 and under active development, written in Rust. Scanning, review, routing, report drafting, gated submission, the audit log, and the local API all work today; the latest release is listed on [GitHub Releases](https://github.com/mohi2006august/Vulnerabilities-issuer/releases), and [CHANGELOG.md](CHANGELOG.md) shows what changed since. Review every finding before acting on it. Next up: see [ROADMAP.md](ROADMAP.md).
