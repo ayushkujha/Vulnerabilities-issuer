@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="BugRaiser: find, review, and responsibly report vulnerabilities" width="820">
+</p>
+
 # BugRaiser
 
 An open-source tool that helps you **find, verify, and responsibly report** vulnerabilities and bugs in:
