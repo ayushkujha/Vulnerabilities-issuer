@@ -53,7 +53,7 @@ Currently supported keys are `version`, `storage.path`, `api.port`, and `safety.
 | `bugraiser audit verify [--expected <hash>]` | Detect edited or deleted audit entries; with `--expected`, also detect a rewritten chain |
 | `bugraiser audit head` | Print the latest audit hash to record outside the database |
 
-The global flags are `--config <path>` and `--version`. Diagnostics (HTTP requests, external tool runs, API requests) go to stderr when `RUST_LOG` is set, for example `RUST_LOG=bugraiser=debug`; headers and tokens are never logged.
+The global flags are `--config <path>` and `--version`; with no command, `bugraiser` opens an interactive home screen in a terminal and prints help otherwise. Set `NO_COLOR=1` to turn off colours. Diagnostics (HTTP requests, external tool runs, API requests) go to stderr when `RUST_LOG` is set, for example `RUST_LOG=bugraiser=debug`; headers and tokens are never logged.
 
 ## Environment variables for network features
 

@@ -159,6 +159,14 @@ fn route_by_package_refuses_gitlab_com_projects_when_another_gitlab_is_configure
 }
 
 #[test]
+fn no_command_outside_a_terminal_prints_help_instead_of_waiting() {
+    let sandbox = Sandbox::new();
+    let help = sandbox.ok(&[]);
+    assert!(help.contains("Usage:") && help.contains("review"));
+    assert!(!sandbox.path("test.db").exists());
+}
+
+#[test]
 fn review_records_confirmed_decisions_with_the_cli_actor() {
     let sandbox = Sandbox::new();
     let id = sandbox.add("Interactive issue", "vulnerability");

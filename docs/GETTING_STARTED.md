@@ -15,6 +15,10 @@ cd Vulnerabilities-issuer
 cargo run -- --help
 ```
 
+## The interactive home screen
+
+Run `bugraiser` with no command in a terminal (`cargo run` from source) to open the home screen. It shows how many findings need review, whether the responsible-use rules are accepted, whether a GitHub token is set, and the current folder and git branch. Type any command at the prompt, such as `/scan repo .`, `/review`, or `/findings list`; the leading `/` is optional, `/help` lists the common ones, and `/quit` leaves. Each line runs exactly as the same command would on the command line. Colours follow your terminal and turn off with `NO_COLOR=1`; outside a terminal, `bugraiser` prints its help instead.
+
 ## Add and review a finding
 
 ```powershell

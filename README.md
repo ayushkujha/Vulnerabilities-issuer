@@ -71,6 +71,8 @@ Inputs: `path`, `version` (a release tag or `latest`), `offline`, `min-confidenc
 
 ## Terminal quick start
 
+Run `bugraiser` (or `cargo run`) with no command in a terminal to open the interactive home screen: it shows your database and what needs review, and every command below can be typed at its prompt, with or without a leading `/`.
+
 ```bash
 cargo run -- --help
 cargo run -- findings add --title "Example issue" --target ./project --scanner manual --severity high

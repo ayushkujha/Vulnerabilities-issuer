@@ -161,7 +161,7 @@ pub(crate) struct Route {
     pub(crate) source: String,
 }
 
-fn github_token() -> Option<String> {
+pub(crate) fn github_token() -> Option<String> {
     ["BUGRAISER_GITHUB_TOKEN", "GITHUB_TOKEN"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|token| !token.is_empty()))

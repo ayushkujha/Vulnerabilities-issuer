@@ -1,13 +1,13 @@
 //! Command-line interface: argument definitions and command handlers.
 
-use std::{env, path::PathBuf, sync::Arc};
+use std::{env, io::IsTerminal, path::PathBuf, sync::Arc};
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 
 use crate::{
     api::serve,
     authz::{authorize_target, load_authorization},
-    config::{expand_home, init, load_config},
+    config::{AppConfig, expand_home, init, load_config},
     crypto, date_time, disclosure,
     disclosure::Channel,
     intel, now_unix, read_import, read_limited_file,
@@ -39,8 +39,9 @@ pub(crate) const MAX_SBOM_BYTES: u64 = 32 * 1024 * 1024;
 pub(crate) struct Cli {
     #[arg(long, global = true, value_name = "PATH")]
     pub(crate) config: Option<PathBuf>,
+    /// With no command, an interactive home screen opens in a terminal.
     #[command(subcommand)]
-    pub(crate) command: Command,
+    pub(crate) command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -403,21 +404,40 @@ pub(crate) async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .with_ansi(false)
         .init();
     let cli = Cli::parse();
+    match cli.command {
+        Some(command) => execute(cli.config, command).await,
+        None if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() => {
+            crate::shell::run(cli.config).await
+        }
+        None => Ok(Cli::command().print_help()?),
+    }
+}
+
+/// The SQLite file: BUGRAISER_DATABASE, then `storage.path`, then ./bugraiser.db.
+pub(crate) fn database_path(config: &AppConfig) -> Result<String, std::io::Error> {
+    let path = env::var("BUGRAISER_DATABASE")
+        .ok()
+        .or_else(|| config.storage.path.clone())
+        .unwrap_or_else(|| "bugraiser.db".to_owned());
+    expand_home(&path)
+}
+
+/// Runs one command, from the command line or from the interactive shell.
+pub(crate) async fn execute(
+    config_path: Option<PathBuf>,
+    command: Command,
+) -> Result<(), Box<dyn std::error::Error>> {
     if let Command::Init {
         accept_responsible_use,
         project,
-    } = cli.command
+    } = command
     {
-        return init(cli.config, accept_responsible_use, project);
+        return init(config_path, accept_responsible_use, project);
     }
-    let config = load_config(cli.config)?;
-    let database_path = env::var("BUGRAISER_DATABASE")
-        .ok()
-        .or(config.storage.path)
-        .unwrap_or_else(|| "bugraiser.db".to_owned());
-    let database_path = expand_home(&database_path)?;
+    let config = load_config(config_path)?;
+    let database_path = database_path(&config)?;
     let stop_file = PathBuf::from(format!("{database_path}.stop"));
-    if let Command::Stop = cli.command {
+    if let Command::Stop = command {
         scan::request_stop(&stop_file, now_unix())?;
         println!("Stop requested. Scans using this database abort at their next check.");
         return Ok(());
@@ -426,7 +446,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let responsible_use_accepted = config.safety.responsible_use_accepted.is_some();
     let mut state = AppState::open(&database_path)?;
     state.evidence_key = evidence_key()?.map(Arc::new);
-    match cli.command {
+    match command {
         Command::Init { .. } | Command::Stop => {}
         Command::Users { command } => match command {
             UserCommand::Add { name, role } => {

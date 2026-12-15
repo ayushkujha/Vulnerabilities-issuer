@@ -8,6 +8,7 @@ All notable changes are documented here. The format follows
 
 ### Added
 - `disclosure route --package ECOSYSTEM:NAME` finds the reporting channels for a package by taking its GitHub or GitLab repository from its registry (crates.io, npm, PyPI, RubyGems, Packagist) or Go module path. Only a validated github.com or gitlab.com repository path is taken from registry data, no other URL from it is fetched, and the reviewer is reminded to confirm the repository belongs to the package.
+- `bugraiser` with no command opens an interactive home screen in a terminal: a banner, the database and how many findings need review, responsible-use and GitHub-token status, the current folder and branch, and a prompt where any command can be typed (`/scan repo .`, `/review`, `/help`, `/quit`). Each line runs exactly as on the command line. Outside a terminal it prints help, as before. Colours honour `NO_COLOR`; no new crates.
 
 ### Changed
 - Terminal output escapes only control characters and invisible or direction-changing Unicode formatting (such as U+202E and zero-width spaces), so text cannot drive the terminal or disguise itself. Quotes, backslashes, and non-ASCII letters now print as they are instead of as escapes such as `\'` and `\u{e9}`.

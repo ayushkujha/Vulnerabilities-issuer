@@ -11,7 +11,7 @@ pub(crate) mod web;
 use std::{
     io::Read,
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Mutex, PoisonError},
 };
 
 use crate::error::{Error, invalid};
@@ -32,11 +32,13 @@ const SKIPPED_DIRS: [&str; 8] = [
 ];
 
 /// The kill-switch file and the time (Unix seconds) this scan started.
-static STOP: OnceLock<(PathBuf, i64)> = OnceLock::new();
+static STOP: Mutex<Option<(PathBuf, i64)>> = Mutex::new(None);
 
 /// Makes this process honour `bugraiser stop` requests issued after `started_at`.
+/// Each command re-arms it, so in the interactive shell an earlier stop does not
+/// stop later commands.
 pub(crate) fn arm_stop(stop_file: PathBuf, started_at: i64) {
-    let _ = STOP.set((stop_file, started_at));
+    *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some((stop_file, started_at));
 }
 
 /// Records a stop request that every running scan sharing the database sees.
@@ -54,7 +56,7 @@ fn stop_requested(stop_file: &Path, started_at: i64) -> bool {
 /// Fails once `bugraiser stop` has been run since this scan started. Scanners call
 /// it between files, requests, and while waiting for external tools.
 pub(crate) fn check_stop() -> Result<(), Error> {
-    match STOP.get() {
+    match &*STOP.lock().unwrap_or_else(PoisonError::into_inner) {
         Some((path, started_at)) if stop_requested(path, *started_at) => {
             Err(invalid("scan stopped by `bugraiser stop`"))
         }

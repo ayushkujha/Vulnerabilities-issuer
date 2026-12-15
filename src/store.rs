@@ -622,6 +622,17 @@ impl AppState {
             .map_err(storage_error)
     }
 
+    /// How many findings are stored, and how many still need a review decision.
+    pub(crate) fn finding_counts(&self) -> Result<(i64, i64), ApiError> {
+        self.connection()?
+            .query_row(
+                "SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'needs-review') FROM findings",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(storage_error)
+    }
+
     /// The newest findings that still need a review decision.
     pub(crate) fn findings_to_review(&self, limit: u32) -> Result<Vec<Finding>, ApiError> {
         let connection = self.connection()?;
