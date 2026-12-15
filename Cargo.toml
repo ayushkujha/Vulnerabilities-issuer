@@ -48,6 +48,8 @@ anstream = "1.0"
 anstyle = "1.0"
 # Terminal column widths (Unicode East Asian Width and emoji) for aligned tables.
 unicode-width = { version = "0.2.3", default-features = false }
+# The terminal's width, to fit the findings table.
+terminal_size = "0.4.4"
 
 [features]
 # Exposes parser entry points for the cargo-fuzz targets in fuzz/; not a public API.

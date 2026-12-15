@@ -119,6 +119,7 @@ bugraiser scan site https://example.com --authorization authorization.toml # onl
 - **Lockfiles read:** `Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `uv.lock`, `go.mod`, `Gemfile.lock`, and `composer.lock`.
 - **Privacy:** `--offline` keeps package names on your machine. External scanners run with `--tool semgrep`, `--tool trivy`, or `--tool gitleaks` when they are installed.
 - **Review:** every scan result, import, and manual finding starts as `needs-review`, and a finding is reviewed once. `findings review FINDING_ID approved` records a decision without prompts, for scripts.
+- **Finding IDs:** the first few characters are enough, as with git commits: `findings list` shows 8, and any start of at least 4 that matches one finding works in every command.
 - **Sending:** reports go out only for approved findings, only from a completed draft, and only with `--confirm`. Website scans send nothing outside a valid authorization file.
 - **Published advisories:** for dependency findings that are published advisories, upgrade the package; `disclosure route` reminds you not to report them again.
 

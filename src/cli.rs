@@ -413,6 +413,38 @@ pub(crate) async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+/// Replaces the start of a finding ID typed on the command line with the full ID,
+/// for every command that names a finding.
+fn resolve_finding_ids(state: &AppState, command: &mut Command) -> Result<(), ApiError> {
+    let id = match command {
+        Command::Findings {
+            command:
+                FindingCommand::Show { id }
+                | FindingCommand::Verify { id, .. }
+                | FindingCommand::Mark { id, .. }
+                | FindingCommand::Review { id, .. }
+                | FindingCommand::Report { id, .. }
+                | FindingCommand::GithubPrivateHandoff { id, .. }
+                | FindingCommand::Evidence {
+                    command:
+                        EvidenceCommand::Add { finding_id: id, .. }
+                        | EvidenceCommand::List { finding_id: id }
+                        | EvidenceCommand::Purge { finding_id: id },
+                },
+        }
+        | Command::Disclosure {
+            command:
+                DisclosureCommand::Route { id, .. }
+                | DisclosureCommand::Advisory { id, .. }
+                | DisclosureCommand::Duplicates { id, .. }
+                | DisclosureCommand::Raise { id, .. },
+        } => id,
+        _ => return Ok(()),
+    };
+    *id = state.resolve_finding_id(id)?;
+    Ok(())
+}
+
 /// The SQLite file: BUGRAISER_DATABASE, then `storage.path`, then ./bugraiser.db.
 pub(crate) fn database_path(config: &AppConfig) -> Result<String, std::io::Error> {
     let path = env::var("BUGRAISER_DATABASE")
@@ -425,7 +457,7 @@ pub(crate) fn database_path(config: &AppConfig) -> Result<String, std::io::Error
 /// Runs one command, from the command line or from the interactive shell.
 pub(crate) async fn execute(
     config_path: Option<PathBuf>,
-    command: Command,
+    mut command: Command,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Command::Init {
         accept_responsible_use,
@@ -446,6 +478,7 @@ pub(crate) async fn execute(
     let responsible_use_accepted = config.safety.responsible_use_accepted.is_some();
     let mut state = AppState::open(&database_path)?;
     state.evidence_key = evidence_key()?.map(Arc::new);
+    resolve_finding_ids(&state, &mut command)?;
     match command {
         Command::Init { .. } | Command::Stop => {}
         Command::Users { command } => match command {
@@ -551,7 +584,11 @@ pub(crate) async fn execute(
                 if findings.is_empty() {
                     println!("No findings yet.");
                 } else if std::io::stdout().is_terminal() {
-                    anstream::println!("{}", crate::shell::findings_table(&findings));
+                    let columns = terminal_size::terminal_size().map_or(100, |(width, _)| width.0);
+                    anstream::println!(
+                        "{}",
+                        crate::shell::findings_table(&findings, usize::from(columns))
+                    );
                 } else {
                     // Piped or redirected: the line format scripts already read.
                     println!("ID | STATUS | SEVERITY | CONFIDENCE | TITLE | TARGET");

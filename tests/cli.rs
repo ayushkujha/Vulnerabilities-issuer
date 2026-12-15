@@ -159,6 +159,28 @@ fn route_by_package_refuses_gitlab_com_projects_when_another_gitlab_is_configure
 }
 
 #[test]
+fn commands_accept_the_start_of_a_finding_id() {
+    let sandbox = Sandbox::new();
+    let id = sandbox.add("Short ID issue", "vulnerability");
+    let short = &id[..8];
+    assert!(
+        sandbox
+            .ok(&["findings", "show", short])
+            .contains(&format!("ID: {id}"))
+    );
+    assert!(
+        sandbox
+            .ok(&["findings", "review", short, "rejected"])
+            .contains(&format!("{id} marked rejected."))
+    );
+    assert!(
+        sandbox
+            .fails(&["findings", "show", "abc"])
+            .contains("at least 4 characters")
+    );
+}
+
+#[test]
 fn no_command_outside_a_terminal_prints_help_instead_of_waiting() {
     let sandbox = Sandbox::new();
     let help = sandbox.ok(&[]);
