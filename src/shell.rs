@@ -16,7 +16,7 @@ use crate::{
     cli::{self, Cli},
     config::{home_dir, load_config},
     disclosure,
-    store::AppState,
+    store::{AppState, Finding},
     terminal_text,
 };
 
@@ -30,19 +30,21 @@ const WHITE: Style = colour(255);
 const GREEN: Style = colour(42);
 const AMBER: Style = colour(220);
 const DIM: Style = Style::new().dimmed();
+/// The wordmark's drop shadow, a darker orange.
+const SHADOW: Style = colour(130);
 const PROMPT_WIDTH: usize = 72;
 
-/// Five-row block letters spelling BUGRAISER.
+/// Five-row block letters spelling BUGRAISER, with two-column strokes.
 const LETTERS: [[&str; 5]; 9] = [
-    ["████ ", "█   █", "████ ", "█   █", "████ "],
-    ["█   █", "█   █", "█   █", "█   █", " ███ "],
-    [" ████", "█    ", "█  ██", "█   █", " ████"],
-    ["████ ", "█   █", "████ ", "█  █ ", "█   █"],
-    [" ███ ", "█   █", "█████", "█   █", "█   █"],
-    ["███", " █ ", " █ ", " █ ", "███"],
-    [" ████", "█    ", " ███ ", "    █", "████ "],
-    ["█████", "█    ", "████ ", "█    ", "█████"],
-    ["████ ", "█   █", "████ ", "█  █ ", "█   █"],
+    ["█████ ", "██  ██", "█████ ", "██  ██", "█████ "],
+    ["██  ██", "██  ██", "██  ██", "██  ██", " ████ "],
+    [" █████", "██    ", "██ ███", "██  ██", " █████"],
+    ["█████ ", "██  ██", "█████ ", "██ ██ ", "██  ██"],
+    [" ████ ", "██  ██", "██████", "██  ██", "██  ██"],
+    ["████", " ██ ", " ██ ", " ██ ", "████"],
+    [" █████", "██    ", " ████ ", "    ██", "█████ "],
+    ["██████", "██    ", "█████ ", "██    ", "██████"],
+    ["█████ ", "██  ██", "█████ ", "██ ██ ", "██  ██"],
 ];
 /// The ladybug mascot, one pixel per character: red shell, dark head, legs, and
 /// spots, white eyes.
@@ -160,40 +162,54 @@ fn write_home(out: &mut impl Write, theme: &Theme, config: Option<PathBuf>) -> s
     write_status(out, theme, config)
 }
 
-/// The wordmark beside the mascot, nine rows tall and at most 80 columns wide.
+/// The wordmark beside the mascot: nine rows, at most 90 columns wide.
 fn banner(theme: &Theme) -> Vec<String> {
-    let version = format!("v{} · review before you report", env!("CARGO_PKG_VERSION"));
-    let wordmark = (0..5)
+    let pixels = (0..5)
         .map(|row| {
             LETTERS
                 .iter()
                 .map(|letter| letter[row])
                 .collect::<Vec<_>>()
                 .join(" ")
+                .chars()
+                .map(|cell| cell == '█')
+                .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
-    let width = wordmark[0].chars().count();
-    let left = [
-        String::new(),
-        "Welcome to".to_owned(),
-        wordmark[0].clone(),
-        wordmark[1].clone(),
-        wordmark[2].clone(),
-        wordmark[3].clone(),
-        wordmark[4].clone(),
-        String::new(),
-        version,
+    let lit = |row: usize, column: usize| {
+        pixels
+            .get(row)
+            .and_then(|cells| cells.get(column))
+            .copied()
+            .unwrap_or(false)
+    };
+    // One extra row and column for the shadow, drawn one cell down and right.
+    let width = pixels[0].len() + 1;
+    let wordmark = (0..6).map(|row| {
+        let line = (0..width)
+            .map(|column| {
+                if lit(row, column) {
+                    theme.paint(ORANGE, "█")
+                } else if theme.colour && row > 0 && column > 0 && lit(row - 1, column - 1) {
+                    theme.paint(SHADOW, "█")
+                } else {
+                    " ".to_owned()
+                }
+            })
+            .collect::<String>();
+        (line, width)
+    });
+    let version = format!("v{} · review before you report", env!("CARGO_PKG_VERSION"));
+    let mut left = vec![
+        (String::new(), 0),
+        (theme.paint(WHITE.bold(), "Welcome to"), "Welcome to".len()),
     ];
-    left.iter()
+    left.extend(wordmark);
+    left.push((theme.paint(DIM, &version), version.chars().count()));
+    left.into_iter()
         .zip(MASCOT)
-        .enumerate()
-        .map(|(row, (text, pixels))| {
-            let padding = " ".repeat(width.saturating_sub(text.chars().count()));
-            let text = match row {
-                2..=6 => theme.paint(ORANGE, text),
-                8 => theme.paint(DIM, text),
-                _ => text.clone(),
-            };
+        .map(|((text, shown), pixels)| {
+            let padding = " ".repeat(width.saturating_sub(shown));
             let mascot = pixels
                 .chars()
                 .map(|pixel| match pixel {
@@ -203,7 +219,7 @@ fn banner(theme: &Theme) -> Vec<String> {
                     _ => "  ".to_owned(),
                 })
                 .collect::<String>();
-            format!("  {text}{padding}    {mascot}")
+            format!("  {text}{padding}   {mascot}")
         })
         .collect()
 }
@@ -356,6 +372,108 @@ fn help(theme: &Theme) -> String {
     text
 }
 
+/// Stored findings as a bordered table for a terminal: status and severity are
+/// coloured, and long titles and targets are shortened to keep rows on one line.
+pub(crate) fn findings_table(findings: &[Finding]) -> String {
+    const HEADERS: [&str; 6] = ["ID", "STATUS", "SEVERITY", "CONF", "TITLE", "TARGET"];
+    const LIMITS: [usize; 6] = [36, 14, 8, 4, 48, 36];
+    let rows = findings
+        .iter()
+        .map(|finding| {
+            let mut cells = [
+                terminal_text(&finding.id),
+                terminal_text(&finding.status),
+                terminal_text(finding.severity.as_deref().unwrap_or("-")),
+                finding
+                    .confidence
+                    .map_or_else(|| "-".to_owned(), |value| format!("{value:.2}")),
+                terminal_text(&finding.title),
+                terminal_text(&finding.target),
+            ];
+            for (cell, limit) in cells.iter_mut().zip(LIMITS) {
+                *cell = shorten(cell, limit);
+            }
+            cells
+        })
+        .collect::<Vec<_>>();
+    let widths: [usize; 6] = std::array::from_fn(|column| {
+        rows.iter()
+            .map(|row| display_width(&row[column]))
+            .chain([HEADERS[column].len()])
+            .max()
+            .unwrap_or(0)
+    });
+    let border = |left: &str, middle: &str, right: &str| {
+        let segments = widths.map(|width| "─".repeat(width + 2));
+        format!("{DIM}{left}{}{right}{DIM:#}", segments.join(middle))
+    };
+    let line = |cells: [String; 6], styles: [Style; 6]| {
+        let mut text = format!("{DIM}│{DIM:#}");
+        for ((cell, style), width) in cells.iter().zip(styles).zip(widths) {
+            let padding = " ".repeat(width - display_width(cell));
+            text.push_str(&format!(" {style}{cell}{style:#}{padding} {DIM}│{DIM:#}"));
+        }
+        text
+    };
+    let mut table = vec![
+        border("╭", "┬", "╮"),
+        line(HEADERS.map(str::to_owned), [Style::new().bold(); 6]),
+        border("├", "┼", "┤"),
+    ];
+    for row in rows {
+        let status = match row[1].as_str() {
+            "needs-review" => AMBER,
+            "approved" | "submitted" | "acknowledged" | "fixed" | "disclosed" => GREEN,
+            _ => DIM,
+        };
+        let severity = match row[2].as_str() {
+            "critical" | "high" => RED.bold(),
+            "medium" | "moderate" => AMBER,
+            _ => DIM,
+        };
+        let plain = Style::new();
+        table.push(line(row, [DIM, status, severity, plain, plain, DIM]));
+    }
+    table.push(border("╰", "┴", "╯"));
+    table.join("\n")
+}
+
+/// Columns a terminal gives `text`: two for East Asian wide characters and
+/// emoji, one for everything else.
+fn display_width(text: &str) -> usize {
+    text.chars()
+        .map(|character| match u32::from(character) {
+            0x1100..=0x115f
+            | 0x2e80..=0xa4cf
+            | 0xac00..=0xd7a3
+            | 0xf900..=0xfaff
+            | 0xfe30..=0xfe4f
+            | 0xff00..=0xff60
+            | 0xffe0..=0xffe6
+            | 0x1f300..=0x1f64f
+            | 0x1f900..=0x1f9ff
+            | 0x20000..=0x3fffd => 2,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// `text` cut to at most `limit` columns, ending in … when shortened.
+fn shorten(text: &str, limit: usize) -> String {
+    if display_width(text) <= limit {
+        return text.to_owned();
+    }
+    let mut shortened = String::new();
+    for character in text.chars() {
+        if display_width(&shortened) + display_width(&character.to_string()) > limit - 1 {
+            break;
+        }
+        shortened.push(character);
+    }
+    shortened.push('…');
+    shortened
+}
+
 fn parse_input(line: &str) -> Result<Input, &'static str> {
     let line = line.trim();
     let command = line.strip_prefix('/').unwrap_or(line);
@@ -469,14 +587,49 @@ mod tests {
     }
 
     #[test]
-    fn banner_fits_eighty_columns_without_colour() {
-        let lines = banner(&Theme { colour: false });
-        assert_eq!(lines.len(), 9);
-        for line in &lines {
-            assert!(line.chars().count() <= 80, "{line}");
-            assert!(!line.contains('\u{1b}'));
+    fn banner_fits_ninety_columns_in_colour_and_without() {
+        for colour in [false, true] {
+            let lines = banner(&Theme { colour });
+            assert_eq!(lines.len(), 9);
+            for line in &lines {
+                let plain = anstream::adapter::strip_str(line).to_string();
+                assert!(plain.chars().count() <= 90, "{plain}");
+                assert_eq!(line.contains('\u{1b}'), colour && !plain.trim().is_empty());
+            }
+            assert!(lines[8].contains(env!("CARGO_PKG_VERSION")));
         }
-        assert!(lines[8].contains(env!("CARGO_PKG_VERSION")));
+    }
+
+    #[test]
+    fn findings_table_aligns_columns_and_shortens_long_text() {
+        let finding = |id: &str, title: &str| Finding {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            target: "./project".to_owned(),
+            status: "needs-review".to_owned(),
+            severity: Some("high".to_owned()),
+            confidence: Some(0.8),
+            ..Finding::default()
+        };
+        let table = findings_table(&[
+            finding("a", "O'Brien's \"café\" page (日本語 ok)"),
+            finding("b", &"Very long title ".repeat(10)),
+            finding("c", "Hostile \u{1b}[31mRED"),
+        ]);
+        let plain = anstream::adapter::strip_str(&table).to_string();
+        let lines = plain.lines().collect::<Vec<_>>();
+        assert_eq!(lines.len(), 7);
+        let width = display_width(lines[0]);
+        assert!(
+            lines.iter().all(|line| display_width(line) == width),
+            "{plain}"
+        );
+        assert!(
+            plain.contains("(日本語 ok)")
+                && plain.contains("Very long title Very long title Very long title…")
+        );
+        assert!(plain.contains("Hostile \\u{1b}[31mRED"));
+        assert!(table.contains('\u{1b}'), "colours are added for terminals");
     }
 
     #[test]
