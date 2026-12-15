@@ -11,7 +11,7 @@ All routes are under `/api/v1` and require `Authorization: Bearer <token>`:
 | `GET` | `/health` | Liveness check |
 | `GET` | `/findings?limit=50&offset=0` | List findings, up to 100 per page |
 | `POST` | `/findings` | Store a finding in `needs-review` |
-| `GET` | `/findings/{id}` | One finding with its audit trail |
+| `GET` | `/findings/{id}` | One finding with its audit trail (full ID; the short IDs the CLI accepts are not resolved here) |
 | `POST` | `/findings/{id}/decision` | Review once: `approved`, `rejected`, `duplicate`, or `false-positive` |
 | `POST` | `/findings/{id}/progress` | Record disclosure progress: `{"status": "submitted"}`, then `acknowledged`, `fixed`, `disclosed` |
 | `GET` | `/findings/{id}/report?template=security` | Markdown report draft (`security`, `bug`, or `website`); nothing is sent |

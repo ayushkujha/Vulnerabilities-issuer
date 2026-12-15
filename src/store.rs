@@ -27,6 +27,8 @@ pub(crate) const FINDING_COLUMNS: &str = "id, title, target, scanner, component,
 pub(crate) const MAX_IMPORTED_FINDINGS: usize = 5_000;
 pub(crate) const MAX_EXPORT_FINDINGS: usize = 50_000;
 pub(crate) const MAX_EVIDENCE_BYTES: usize = 256 * 1024;
+/// The shortest start of a finding ID the CLI accepts in place of the full ID.
+pub(crate) const MIN_ID_PREFIX: usize = 4;
 pub(crate) const MAX_EVIDENCE_PER_FINDING: usize = 2 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -669,6 +671,44 @@ impl AppState {
         Ok(findings)
     }
 
+    /// The full ID of the finding whose ID is `input` or starts with it. A prefix
+    /// needs at least `MIN_ID_PREFIX` characters and must match one finding only,
+    /// so a decision or report can never land on the wrong finding.
+    pub(crate) fn resolve_finding_id(&self, input: &str) -> Result<String, ApiError> {
+        let input = input.trim().to_ascii_lowercase();
+        if input.len() < MIN_ID_PREFIX {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                "type at least 4 characters of the finding ID",
+            ));
+        }
+        // IDs are UUIDs, so anything but hex digits and hyphens cannot match, and
+        // LIKE wildcards never reach the query.
+        if !input
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        {
+            return Err(ApiError(StatusCode::NOT_FOUND, "finding not found"));
+        }
+        let connection = self.connection()?;
+        let mut statement = connection
+            .prepare("SELECT id FROM findings WHERE id LIKE ?1 || '%' LIMIT 2")
+            .map_err(storage_error)?;
+        let ids = statement
+            .query_map([&input], |row| row.get::<_, String>(0))
+            .map_err(storage_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage_error)?;
+        match <[String; 1]>::try_from(ids) {
+            Ok([id]) => Ok(id),
+            Err(ids) if ids.is_empty() => Err(ApiError(StatusCode::NOT_FOUND, "finding not found")),
+            Err(_) => Err(ApiError(
+                StatusCode::CONFLICT,
+                "that ID start matches more than one finding; type more of the ID",
+            )),
+        }
+    }
+
     pub(crate) fn get_finding(&self, id: &str) -> Result<Finding, ApiError> {
         self.connection()?
             .query_row(
@@ -1061,6 +1101,40 @@ pub(crate) fn read_finding(row: &rusqlite::Row<'_>) -> rusqlite::Result<Finding>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finding_ids_resolve_from_a_unique_start_only() {
+        let state = AppState::open(":memory:").unwrap();
+        for id in [
+            "aaaa1111-0000-4000-8000-000000000001",
+            "aaaa2222-0000-4000-8000-000000000002",
+            "bbbb3333-0000-4000-8000-000000000003",
+        ] {
+            state
+                .connection()
+                .unwrap()
+                .execute(
+                    "INSERT INTO findings (id, title, target, scanner, status, created_at) VALUES (?1, 't', 'x', 'manual', 'needs-review', 1)",
+                    [id],
+                )
+                .unwrap();
+        }
+        let full = "aaaa1111-0000-4000-8000-000000000001";
+        assert_eq!(state.resolve_finding_id(full).unwrap(), full);
+        assert_eq!(state.resolve_finding_id("aaaa1111").unwrap(), full);
+        assert_eq!(state.resolve_finding_id(" AAAA1 ").unwrap(), full);
+        assert_eq!(
+            state.resolve_finding_id("bbbb").unwrap(),
+            "bbbb3333-0000-4000-8000-000000000003"
+        );
+        let error = |input: &str| state.resolve_finding_id(input).unwrap_err();
+        assert_eq!(error("aaaa").0, StatusCode::CONFLICT);
+        assert_eq!(error("aaa").0, StatusCode::BAD_REQUEST);
+        assert_eq!(error("cccc").0, StatusCode::NOT_FOUND);
+        // LIKE wildcards are refused, not matched.
+        assert_eq!(error("aaaa%").0, StatusCode::NOT_FOUND);
+        assert_eq!(error("____").0, StatusCode::NOT_FOUND);
+    }
     use crate::{
         MAX_FIELD_CHARS,
         cli::Progress,

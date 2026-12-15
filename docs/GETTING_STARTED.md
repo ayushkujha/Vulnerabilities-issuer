@@ -34,7 +34,7 @@ cargo run -- review
 
 It shows every field of each finding that needs review. Type `a` (approve), `r` (reject), `d` (duplicate), or `f` (false positive) and press Enter, then confirm with `y`; `n` and `p` move between findings and `q` quits. Text that came from a scan target is shown escaped, so it cannot control your terminal.
 
-To record a decision directly, for example in a script, copy the ID shown by the add command:
+To record a decision directly, for example in a script, copy the ID shown by the add command. The first 8 characters, as `findings list` shows them, are enough; any start of at least 4 characters works if it matches only one finding:
 
 ```powershell
 cargo run -- findings review "paste-the-finding-id-here" approved

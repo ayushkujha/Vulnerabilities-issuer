@@ -373,16 +373,19 @@ fn help(theme: &Theme) -> String {
     text
 }
 
-/// Stored findings as a bordered table for a terminal: status and severity are
-/// coloured, and long titles and targets are shortened to keep rows on one line.
-pub(crate) fn findings_table(findings: &[Finding]) -> String {
+/// Stored findings as a bordered table, `columns` wide at most where it can be:
+/// IDs are cut to their first eight characters (any unique start is accepted
+/// back), status and severity are coloured, and titles and targets share the
+/// width left over, shortened with … to keep each row on one line.
+pub(crate) fn findings_table(findings: &[Finding], columns: usize) -> String {
     const HEADERS: [&str; 6] = ["ID", "STATUS", "SEVERITY", "CONF", "TITLE", "TARGET"];
-    const LIMITS: [usize; 6] = [36, 14, 8, 4, 48, 36];
-    let rows = findings
+    // A border and two spaces of padding per column, plus the closing border.
+    const FRAME: usize = 3 * HEADERS.len() + 1;
+    let mut rows = findings
         .iter()
         .map(|finding| {
-            let mut cells = [
-                terminal_text(&finding.id),
+            [
+                terminal_text(&finding.id.chars().take(8).collect::<String>()),
                 terminal_text(&finding.status),
                 terminal_text(finding.severity.as_deref().unwrap_or("-")),
                 finding
@@ -390,20 +393,25 @@ pub(crate) fn findings_table(findings: &[Finding]) -> String {
                     .map_or_else(|| "-".to_owned(), |value| format!("{value:.2}")),
                 terminal_text(&finding.title),
                 terminal_text(&finding.target),
-            ];
-            for (cell, limit) in cells.iter_mut().zip(LIMITS) {
-                *cell = shorten(cell, limit);
-            }
-            cells
+            ]
         })
         .collect::<Vec<_>>();
-    let widths: [usize; 6] = std::array::from_fn(|column| {
+    let mut widths: [usize; 6] = std::array::from_fn(|column| {
         rows.iter()
             .map(|row| row[column].width())
             .chain([HEADERS[column].len()])
             .max()
             .unwrap_or(0)
     });
+    // TITLE and TARGET share the room left; the target gets at most 40% of it.
+    let room = columns.saturating_sub(widths[..4].iter().sum::<usize>() + FRAME);
+    widths[5] = widths[5].min((room * 2 / 5).max(HEADERS[5].len()));
+    widths[4] = widths[4].min(room.saturating_sub(widths[5]).max(HEADERS[4].len()));
+    for row in &mut rows {
+        for column in [4, 5] {
+            row[column] = shorten(&row[column], widths[column]);
+        }
+    }
     let border = |left: &str, middle: &str, right: &str| {
         let segments = widths.map(|width| "─".repeat(width + 2));
         format!("{DIM}{left}{}{right}{DIM:#}", segments.join(middle))
@@ -584,32 +592,50 @@ mod tests {
     }
 
     #[test]
-    fn findings_table_aligns_columns_and_shortens_long_text() {
+    fn findings_table_fits_the_terminal_with_short_ids() {
         let finding = |id: &str, title: &str| Finding {
             id: id.to_owned(),
             title: title.to_owned(),
-            target: "./project".to_owned(),
+            target: "./project/src/settings.py".to_owned(),
             status: "needs-review".to_owned(),
             severity: Some("high".to_owned()),
             confidence: Some(0.8),
             ..Finding::default()
         };
-        let table = findings_table(&[
-            finding("a", "O'Brien's \"café\" page (日本語 ok)"),
-            finding("b", &"Very long title ".repeat(10)),
-            finding("c", "Hostile \u{1b}[31mRED"),
-        ]);
-        let plain = anstream::adapter::strip_str(&table).to_string();
-        let lines = plain.lines().collect::<Vec<_>>();
-        assert_eq!(lines.len(), 7);
-        let width = lines[0].width();
-        assert!(lines.iter().all(|line| line.width() == width), "{plain}");
-        assert!(
-            plain.contains("(日本語 ok)")
-                && plain.contains("Very long title Very long title Very long title…")
-        );
-        assert!(plain.contains("Hostile \\u{1b}[31mRED"));
-        assert!(table.contains('\u{1b}'), "colours are added for terminals");
+        let findings = [
+            finding(
+                "1e5e29b5-9bed-4155-9446-9ecb797eb0cc",
+                "O'Brien's \"café\" page (日本語 ok)",
+            ),
+            finding(
+                "e4cbceb2-9225-4e33-91f0-2fec37c7ba7a",
+                &"Very long title ".repeat(10),
+            ),
+            finding(
+                "8cb11ebe-0616-4a8b-b8f5-d1598ccef685",
+                "Hostile \u{1b}[31mRED",
+            ),
+        ];
+        for columns in [80, 120] {
+            let table = findings_table(&findings, columns);
+            assert!(table.contains('\u{1b}'), "colours are added for terminals");
+            let plain = anstream::adapter::strip_str(&table).to_string();
+            let lines = plain.lines().collect::<Vec<_>>();
+            assert_eq!(lines.len(), 7);
+            // Every row as wide as the border, and the border within the terminal.
+            assert!(
+                lines.iter().all(|line| line.width() == lines[0].width()),
+                "{plain}"
+            );
+            assert!(lines[0].width() <= columns, "{columns}: {plain}");
+            assert!(plain.contains("│ 1e5e29b5 │") && !plain.contains("9bed-4155"));
+            assert!(plain.contains("Very long") && plain.contains('…'));
+            assert!(!plain.contains('\u{1b}'));
+        }
+        // A wide terminal shows long text in full.
+        let wide = anstream::adapter::strip_str(&findings_table(&findings, 250)).to_string();
+        assert!(wide.contains(&"Very long title ".repeat(10).trim_end().to_owned()));
+        assert!(wide.contains("Hostile \\u{1b}[31mRED"));
     }
 
     #[test]
