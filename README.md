@@ -137,7 +137,8 @@ From a source checkout, use `cargo run --` in place of `bugraiser`. See [docs/GE
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Risks and mitigations |
 | [docs/PRIVACY.md](docs/PRIVACY.md) | What data is stored and sent |
 | [docs/REPORT_TEMPLATE.md](docs/REPORT_TEMPLATE.md) | Vulnerability and bug report templates |
-| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Supported TOML settings and CLI reference |
+| [docs/COMMANDS.md](docs/COMMANDS.md) | Every command and its options |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Supported TOML settings, environment variables, and tokens |
 | [docs/IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) | JSON and SARIF findings interchange |
 | [docs/DATABASE.md](docs/DATABASE.md) | Where the database lives, its tables, the finding lifecycle, and integrity rules |
 | [templates/](templates/) | Built-in private security and public bug report drafts |

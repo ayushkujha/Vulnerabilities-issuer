@@ -25,33 +25,7 @@ Currently supported keys are `version`, `storage.path`, `api.port`, and `safety.
 
 ## CLI commands
 
-| Command | Purpose |
-|---|---|
-| `bugraiser serve` | Loopback API (see [API.md](API.md)) |
-| `bugraiser authorization check <file> <target>` | Validate an authorization file for a target |
-| `bugraiser findings add/list/show/review/mark` | Manual findings, triage, and disclosure progress (`submitted`, `acknowledged`, `fixed`, `disclosed`) |
-| `bugraiser findings verify <id> [--authorization <file>]` | Re-run the producing check (OSV, secrets, website) and record whether it reproduced |
-| `bugraiser findings import-json/export-json/import-sarif/export-sarif` | Interchange (see [IMPORT_EXPORT.md](IMPORT_EXPORT.md)) |
-| `bugraiser findings report <id> <template> --output <file>` | Local report draft |
-| `bugraiser init --accept-responsible-use [--project]` | Show the responsible-use rules and write a configuration recording acceptance |
-| `bugraiser stop` | Abort every running scan that uses the same database (between files, requests, and while external tools run) |
-| `bugraiser users add <name> --role viewer\|reviewer` / `users list` / `users revoke <name>` | API users; the token is shown once and only its hash is stored |
-| `bugraiser findings evidence add/list/export/purge/expire/new-key` | Redacted text evidence; `expire --older-than-days N` for scheduled retention; `new-key` for encryption |
-| `bugraiser scan repo <path> [--tool semgrep\|trivy\|gitleaks] [--offline] [--min-confidence N]` | Lockfiles against OSV, committed secrets, and optional external tools |
-| `bugraiser scan site <url> --authorization <file> [--active]` | TLS certificate and passive website checks inside an authorization scope; `--active` adds the reflection probe and needs `allow_active = true` in the authorization file |
-| `bugraiser scan host` | Installed pip, global npm, cargo, and Debian/Ubuntu/Alpine/AlmaLinux/Rocky system packages against OSV |
-| `bugraiser scan sbom <file>` | Packages in a CycloneDX or SPDX JSON SBOM against OSV |
-| `bugraiser scan plugin <manifest> <path>` | Run an external plugin ([PLUGIN_GUIDE.md](PLUGIN_GUIDE.md)) over a local path |
-| `bugraiser sbom export <path> --output <file>` | CycloneDX 1.5 JSON SBOM of the lockfiles under a path |
-| `bugraiser intel lookup <id>` | Advisory details, CVSS score, EPSS, and CISA KEV status |
-| `bugraiser intel duplicates` | Stored findings that look like the same issue |
-| `bugraiser disclosure route <id> [--repository o/r \| --gitlab-project g/p \| --package ecosystem:name] [--site url]` | Reporting channels in disclosure-policy order; `--package` takes the repository from the package's registry |
-| `bugraiser disclosure duplicates <id> --repository o/r` | Existing advisories and issues that may already cover a finding |
-| `bugraiser disclosure raise <id> --channel <channel> --report <file> [--confirm]` | Send a completed report for an approved finding; a dry run without `--confirm`. Channels: `github-private`, `gitlab-confidential`, `email` (unsent draft), `bugzilla` and `jira` (security findings only with a configured security group or level), and, for non-security bugs only, `github-issue`, `gitlab-issue`, `codeberg-issue`. `--repository` takes OWNER/REPOSITORY, GROUP/PROJECT for GitLab, PRODUCT/COMPONENT for Bugzilla, or a Jira project key |
-| `bugraiser disclosure advisory <id> --output <file>` | Public advisory draft, allowed once a finding is fixed, disclosed, or past its 90-day deadline |
-| `bugraiser disclosure status` | Follow-up (day 7) and disclosure (day 90) dates for submitted findings |
-| `bugraiser audit verify [--expected <hash>]` | Detect edited or deleted audit entries; with `--expected`, also detect a rewritten chain |
-| `bugraiser audit head` | Print the latest audit hash to record outside the database |
+Every command and its options are listed in [COMMANDS.md](COMMANDS.md).
 
 The global flags are `--config <path>` and `--version`; with no command, `bugraiser` opens an interactive home screen in a terminal and prints help otherwise. Set `NO_COLOR=1` to turn off colours. Diagnostics (HTTP requests, external tool runs, API requests) go to stderr when `RUST_LOG` is set, for example `RUST_LOG=bugraiser=debug`; headers and tokens are never logged.
 
