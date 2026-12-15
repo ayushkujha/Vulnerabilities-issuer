@@ -1,0 +1,13 @@
+	lockfileVersion: '9.0'
+
+packages:
+
+  '@babel/code-frame@7.26.2':
+    resolution: {integrity: sha512-x}
+
+  lodash@4.17.15:
+    resolution: {integrity: sha512-y}
+
+snapshots:
+
+  lodash@4.17.15: {}
