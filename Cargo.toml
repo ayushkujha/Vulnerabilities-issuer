@@ -46,6 +46,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 # crates; they honour NO_COLOR, pipes, and older Windows consoles.
 anstream = "1.0"
 anstyle = "1.0"
+# Terminal column widths (Unicode East Asian Width and emoji) for aligned tables.
+unicode-width = { version = "0.2.3", default-features = false }
 
 [features]
 # Exposes parser entry points for the cargo-fuzz targets in fuzz/; not a public API.

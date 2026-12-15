@@ -11,6 +11,7 @@ use std::{
 use anstream::{AutoStream, ColorChoice};
 use anstyle::{Ansi256Color, Color, Style};
 use clap::Parser;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{
     cli::{self, Cli},
@@ -398,7 +399,7 @@ pub(crate) fn findings_table(findings: &[Finding]) -> String {
         .collect::<Vec<_>>();
     let widths: [usize; 6] = std::array::from_fn(|column| {
         rows.iter()
-            .map(|row| display_width(&row[column]))
+            .map(|row| row[column].width())
             .chain([HEADERS[column].len()])
             .max()
             .unwrap_or(0)
@@ -410,7 +411,7 @@ pub(crate) fn findings_table(findings: &[Finding]) -> String {
     let line = |cells: [String; 6], styles: [Style; 6]| {
         let mut text = format!("{DIM}│{DIM:#}");
         for ((cell, style), width) in cells.iter().zip(styles).zip(widths) {
-            let padding = " ".repeat(width - display_width(cell));
+            let padding = " ".repeat(width - cell.width());
             text.push_str(&format!(" {style}{cell}{style:#}{padding} {DIM}│{DIM:#}"));
         }
         text
@@ -438,36 +439,18 @@ pub(crate) fn findings_table(findings: &[Finding]) -> String {
     table.join("\n")
 }
 
-/// Columns a terminal gives `text`: two for East Asian wide characters and
-/// emoji, one for everything else.
-fn display_width(text: &str) -> usize {
-    text.chars()
-        .map(|character| match u32::from(character) {
-            0x1100..=0x115f
-            | 0x2e80..=0xa4cf
-            | 0xac00..=0xd7a3
-            | 0xf900..=0xfaff
-            | 0xfe30..=0xfe4f
-            | 0xff00..=0xff60
-            | 0xffe0..=0xffe6
-            | 0x1f300..=0x1f64f
-            | 0x1f900..=0x1f9ff
-            | 0x20000..=0x3fffd => 2,
-            _ => 1,
-        })
-        .sum()
-}
-
 /// `text` cut to at most `limit` columns, ending in … when shortened.
 fn shorten(text: &str, limit: usize) -> String {
-    if display_width(text) <= limit {
+    if text.width() <= limit {
         return text.to_owned();
     }
-    let mut shortened = String::new();
+    let (mut shortened, mut width) = (String::new(), 0);
     for character in text.chars() {
-        if display_width(&shortened) + display_width(&character.to_string()) > limit - 1 {
+        let columns = character.width().unwrap_or(0);
+        if width + columns > limit - 1 {
             break;
         }
+        width += columns;
         shortened.push(character);
     }
     shortened.push('…');
@@ -619,17 +602,23 @@ mod tests {
         let plain = anstream::adapter::strip_str(&table).to_string();
         let lines = plain.lines().collect::<Vec<_>>();
         assert_eq!(lines.len(), 7);
-        let width = display_width(lines[0]);
-        assert!(
-            lines.iter().all(|line| display_width(line) == width),
-            "{plain}"
-        );
+        let width = lines[0].width();
+        assert!(lines.iter().all(|line| line.width() == width), "{plain}");
         assert!(
             plain.contains("(日本語 ok)")
                 && plain.contains("Very long title Very long title Very long title…")
         );
         assert!(plain.contains("Hostile \\u{1b}[31mRED"));
         assert!(table.contains('\u{1b}'), "colours are added for terminals");
+    }
+
+    #[test]
+    fn shortens_by_terminal_columns_including_emoji() {
+        // Each clock takes two columns, so 23 of them and … fill 47 of 48 columns.
+        let shortened = shorten(&"⏰".repeat(30), 48);
+        assert_eq!(shortened, format!("{}…", "⏰".repeat(23)));
+        assert_eq!(shorten("日本語", 6), "日本語");
+        assert_eq!(shorten("日本語 ok", 6), "日本…");
     }
 
     #[test]
