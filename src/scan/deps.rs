@@ -242,12 +242,12 @@ fn npm_lock(document: &Value) -> Vec<Package> {
 /// `name@version` (lockfile v6 and later; v6 adds a leading slash and peer
 /// suffixes in parentheses) or `/name/version` (v5, with `_peer@version` suffixes).
 fn pnpm_lock(contents: &str) -> Vec<Package> {
-    let version_5 = contents.lines().next().is_some_and(|line| {
-        line.trim_start_matches("lockfileVersion:")
-            .trim()
-            .trim_matches(['\'', '"'])
-            .starts_with('5')
-    });
+    // pnpm writes lockfileVersion first, but YAML allows comments or blank lines
+    // before it.
+    let version_5 = contents
+        .lines()
+        .find_map(|line| line.strip_prefix("lockfileVersion:"))
+        .is_some_and(|version| version.trim().trim_matches(['\'', '"']).starts_with('5'));
     contents
         .lines()
         .skip_while(|line| line.trim_end() != "packages:")
@@ -261,6 +261,11 @@ fn pnpm_lock(contents: &str) -> Vec<Package> {
             }
             let key = key.trim_matches(['\'', '"']);
             let key = key.strip_prefix('/').unwrap_or(key);
+            // Local, linked, git, and tarball sources (file:, link:, https:, ...) are
+            // not on the npm registry, and their keys must not be split into names.
+            if key.contains(':') {
+                return None;
+            }
             let (name, version) = if version_5 {
                 let (name, version) = key.rsplit_once('/')?;
                 (name, version.split('_').next()?)
@@ -275,8 +280,7 @@ fn pnpm_lock(contents: &str) -> Vec<Package> {
                     .0;
                 (&key[..at], &key[at + 1..])
             };
-            // Local, linked, git, and tarball sources are not on the npm registry.
-            if version.contains([':', '/']) {
+            if version.contains('/') {
                 return None;
             }
             Package::new("npm", name, version)
@@ -935,7 +939,8 @@ snapshots:
             ["npm:next@13.5.6", "npm:@types/node@20.8.0"]
         );
 
-        let v5 = "lockfileVersion: 5.4\n\npackages:\n\n  /react-dom/18.2.0_react@18.2.0:\n    resolution: {integrity: sha512-x}\n  /@babel/core/7.22.0:\n    resolution: {integrity: sha512-y}\n";
+        // A leading comment and blank line, and a local tarball that must be skipped.
+        let v5 = "# generated\n\nlockfileVersion: 5.4\n\npackages:\n\n  /react-dom/18.2.0_react@18.2.0:\n    resolution: {integrity: sha512-x}\n  file:../tar-pkg-1.0.0.tgz:\n    resolution: {tarball: file:../tar-pkg-1.0.0.tgz}\n  /@babel/core/7.22.0:\n    resolution: {integrity: sha512-y}\n";
         assert_eq!(
             names(&parse_lockfile("pnpm-lock.yaml", v5).unwrap()),
             ["npm:react-dom@18.2.0", "npm:@babel/core@7.22.0"]
