@@ -19,6 +19,7 @@ mod registry;
 mod report;
 mod review;
 mod scan;
+mod shell;
 mod store;
 
 use std::io::{Read, Write};
