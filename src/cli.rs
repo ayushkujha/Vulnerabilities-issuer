@@ -550,7 +550,10 @@ pub(crate) async fn execute(
                     .map_err(|error| std::io::Error::other(error.1))?;
                 if findings.is_empty() {
                     println!("No findings yet.");
+                } else if std::io::stdout().is_terminal() {
+                    anstream::println!("{}", crate::shell::findings_table(&findings));
                 } else {
+                    // Piped or redirected: the line format scripts already read.
                     println!("ID | STATUS | SEVERITY | CONFIDENCE | TITLE | TARGET");
                     for finding in findings {
                         println!(
