@@ -4,7 +4,7 @@
 
 # BugRaiser
 
-An open-source tool that helps you **find, verify, and responsibly report** vulnerabilities and bugs in:
+An open-source tool that helps you **find, verify, and, responsibly report** vulnerabilities and bugs in:
 
 - **Open-source projects** (GitHub, GitLab, Codeberg, etc.): scan code and dependencies, then open well-formed issues or private security advisories.
 - **Installed software** (packages, binaries, containers): match versions against known vulnerability databases and file reports with vendors.
